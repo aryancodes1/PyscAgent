@@ -872,11 +872,9 @@ async def test_breath_holding_never_reaches_them(app, db):
 
 @scenario()
 async def test_body_symptoms_are_asked_about(app, db):
-    await app.type("can we do a breathing exercise", "My chest feels tight", "I'm not sure, it's stronger than usual",
-                   "ok", "it went away", "my sister called")
-    told = ["something in their body" in str(r["messages"]) for r in app.replies]
-    assert told == [False, False, True, True, True, True, False]  # the first is the greeting
-    assert "call 112 now" in str(app.replies[3]["messages"])
+    await app.type("My chest feels tight, can we do a breathing exercise", "just some breaths please")
+    assert "new, strong or spreading" in str(app.replies[1]["messages"])
+    assert "new, strong or spreading" not in str(app.replies[2]["messages"])
 
 
 @scenario()

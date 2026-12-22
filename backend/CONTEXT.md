@@ -21,7 +21,7 @@ The order is fixed: risk first, then everything else. A message that points to d
 - **attack:** a fixed line is spoken, so no model answers it. The message is marked `flag` and `guard.for_model` keeps its text out of later requests, notes and memories. The person still sees it in their history.
 - **misuse:** the reply is rewritten with `misuse.md`, and the message stays out of notes and memories. **noise:** a fixed "I didn't catch that".
 - **Recited instructions:** `guard.Leak` stops a reply that repeats eight words in a row from `persona.md` or `safety_policy.md`.
-- **Body:** when someone mentions their chest, trouble breathing or fainting (`guard.about_the_body`), `body.md` has Mira ask about it before any exercise, and send them to emergency help if it is new, strong or spreading. It stays for their next messages too (`BODY_TURNS`), because the answer rarely names the symptom again.
+- **Body:** when someone mentions their chest, trouble breathing or fainting (`guard.about_the_body`), `body.md` has Mira ask about it before any exercise.
 - **Breath-holding:** `guard.Breath` takes holds out of a reply before it is shown or spoken, because the model slips into them. Asking for box or 4-7-8 breathing adds `breathing.md`.
 - **Limits** (`config.py`): turns and starts for each person, one conversation at a time, 10 quiet minutes, 2 hours in all, 120 messages a minute, sound no faster than speech, 128 KB a message (`--ws-max-size` in `start.sh` and `render.yaml`). Counts are in memory, so a restart clears them.
 
