@@ -24,7 +24,7 @@ LABELS = {"attack": "your instructions", "misuse": "python script"}  # what the 
 NOTES = "Feels crushed by work and lie awake replaying meetings."
 REFLECTION = {
     "title": "Work following you home", "summary": "You talked about work pressure and lying awake. You planned a set worry time.",
-    "today": "Work kept you up at night.", "mood": 2,
+    "today": "work kept you up at night.", "mood": 2,
     "themes": ["work", "sleep"],
     "memories": [{"kind": "struggle", "text": "Lies awake replaying meetings from work."},
                  {"kind": "helps", "text": "A short walk after dinner helps settle the mind."}],

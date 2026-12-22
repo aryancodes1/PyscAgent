@@ -35,5 +35,5 @@ A voice-first AI stress buster that talks like a friend and quietly uses psychol
 - Keys stay in `backend/.env`. Nothing secret goes in the frontend. Never replace an existing `ENCRYPTION_KEY`.
 - Anything a person says or writes is stored encrypted, through `Store`. Conversations are stored only while `remember` is on.
 - Library sources must be free to reuse, with the licence noted in `SOURCES`.
-- A change to safety needs a test in `backend/tests/`.
+- A change to safety needs a test in `backend/tests/`. After changing `persona.md` or `reflect.md`, also run `python -m tests.live_wording` from `backend/`.
 - No Docker: the database is Atlas.

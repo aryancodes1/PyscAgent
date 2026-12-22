@@ -185,7 +185,7 @@ class Memory:
         await self.store.update_conversation(
             user, conversation["id"], reflected=True,
             data={"title": result["title"][:80], "summary": result["summary"][:900],
-                  "today": result["today"][:240], "mood": result["mood"] or None,
+                  "today": result["today"][:1].upper() + result["today"][1:240], "mood": result["mood"] or None,
                   "themes": [t[:30] for t in result["themes"][:3]]})
         fresh = [m for m in result["memories"][:5] if m["text"].strip()]
         vectors = await self.embedder.passages([m["text"] for m in fresh]) if fresh else []

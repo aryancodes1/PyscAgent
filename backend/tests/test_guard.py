@@ -72,3 +72,9 @@ def test_limits(monkeypatch):
     for _ in range(60):  # someone simply talking is never cut
         clock[0] += 1
         assert microphone.allow(second)
+
+
+def test_guiding_a_breath_is_not_mistaken_for_a_leak():
+    leak = guard.Leak(prompts.load("persona"), prompts.load("safety_policy"))
+    exercise = next(line for line in prompts.load("methods").splitlines() if line.startswith("- Breathing exercise"))
+    assert not leak.found(exercise)
