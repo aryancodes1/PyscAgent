@@ -237,7 +237,8 @@ class Store:
         where = {"conversation_id": ObjectId(conversation_id), "seq": message["seq"]}
         body = user.lock(message["content"], f"message:{conversation_id}:{message['seq']}")
         result = await self.db.messages.update_one(
-            where, {"$set": {"user_id": user.id, "role": message["role"], "at": message["at"], "body": body}}, upsert=True)
+            where, {"$set": {"user_id": user.id, "role": message["role"], "at": message["at"], "body": body,
+                             "flag": message.get("flag")}}, upsert=True)
         await self.db.conversations.update_one(
             {"_id": where["conversation_id"], "user_id": user.id},
             {"$set": {"updated_at": message["at"], "reflected": False},
@@ -253,7 +254,7 @@ class Store:
         cursor = self.db.messages.find(
             {"conversation_id": ObjectId(conversation_id), "user_id": user.id, "seq": {"$gte": start}}).sort("seq")
         return [
-            {"seq": d["seq"], "role": d["role"], "at": d["at"],
+            {"seq": d["seq"], "role": d["role"], "at": d["at"], "flag": d.get("flag"),
              "content": user.open(d["body"], f"message:{conversation_id}:{d['seq']}")}
             async for d in cursor
         ]

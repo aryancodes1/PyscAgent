@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator
 
 import groq
 
-from . import prompts, safety
+from . import guard, prompts, safety
 from .config import Settings
 
 log = logging.getLogger(__name__)
@@ -89,20 +89,20 @@ class LLM:
             if spoke:
                 return
 
-    async def assess(self, history: list[dict]) -> str:
-        """Risk in the latest user message: none, concern or crisis."""
+    async def assess(self, history: list[dict]) -> safety.Verdict:
+        """The latest user message: its risk, and whether it is a trick, junk or off the point."""
         latest = history[-1]["content"]
         try:
             async with asyncio.timeout(self.settings.safety_timeout_s):
                 verdict = await self.classify(history)
         except Exception as e:
-            log.warning("Safety check failed (%s), using keywords only", e.__class__.__name__)
+            log.warning("Safety check failed (%s), using the rules only", e.__class__.__name__)
             verdict = None
         return safety.combine(latest, verdict)
 
-    async def classify(self, history: list[dict]) -> str | None:
+    async def classify(self, history: list[dict]) -> safety.Verdict | None:
         *earlier, latest = history[-5:]
-        context = "\n".join(f"{m['role']}: {m['content'][:300]}" for m in earlier) or "(none)"
+        context = "\n".join(f"{m['role']}: {guard.for_model(m)[:300]}" for m in earlier) or "(none)"
         return safety.parse(await self._ask(
             self.guard, prompts.load("safety_policy"), f"EARLIER:\n{context}\n\nLATEST:\n{latest['content']}",
             temperature=0, max_completion_tokens=400))

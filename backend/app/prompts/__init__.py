@@ -1,5 +1,6 @@
 """The agent's instructions live in the .md files beside this one. Edit those to change how it behaves."""
 
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -14,7 +15,8 @@ def load(name: str) -> str:
 
 
 def tagged(name: str, body: str) -> str:
-    return f"<{name}>\n{body.replace(f'</{name}>', '')}\n</{name}>"
+    body = re.sub(r"<\s*/?\s*\w+\s*/?\s*>", "", body)  # so the text can't close its own tag or open another
+    return f"<{name}>\n{body}\n</{name}>"
 
 
 def core(agent_name: str) -> str:

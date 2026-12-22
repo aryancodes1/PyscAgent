@@ -4,16 +4,18 @@ Messages with the browser are listed in backend/CONTEXT.md.
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
+import time
 from collections import deque
 from datetime import timedelta
 
 import groq
 from fastapi import WebSocket, WebSocketDisconnect
 
-from . import helplines, prompts, safety
+from . import guard, helplines, prompts, safety
 from .config import Settings
 from .deepgram import Listener, Speaker
 from .llm import LLM, LimitReached
@@ -27,6 +29,7 @@ CHARS_PER_SECOND = 15
 RECONNECT_DELAYS = (0, 0.5, 1.5, 3)
 # Coming back within this time carries on the same conversation.
 RESUME_WITHIN = timedelta(minutes=30)
+MESSAGES_A_MINUTE = 120  # from the browser, not counting sound
 AUDIO_BACKLOG = 60  # 80 ms frames kept while speech recognition reconnects
 
 # Sounds people make to show they are listening. "Yes" and "no" are left out:
@@ -42,9 +45,10 @@ def is_backchannel(text: str) -> bool:
 
 
 class Conversation:
-    def __init__(self, ws: WebSocket, settings: Settings, memory: Memory, llm: LLM, user: User, tz: str, topic: str):
+    def __init__(self, ws: WebSocket, settings: Settings, memory: Memory, llm: LLM, user: User, tz: str, topic: str,
+                 limits: guard.Limits):
         self.ws, self.settings, self.memory, self.llm, self.user = ws, settings, memory, llm, user
-        self.store = memory.store
+        self.store, self.limits = memory.store, limits
         self.profile = user.profile
         self.tz = zone(tz)
         self.topic = topic
@@ -58,6 +62,10 @@ class Conversation:
         self.compacting: asyncio.Task | None = None
         self.risk = "none"
         self.turn = 0
+        self.leaving: int | None = None  # the code this conversation is closed with
+        self.spoke_at = time.monotonic()
+        self.microphone = guard.Microphone()
+        self.messages: deque[float] = deque(maxlen=MESSAGES_A_MINUTE)
 
         self.reply: asyncio.Task | None = None
         self.check: asyncio.Task | None = None
@@ -84,6 +92,7 @@ class Conversation:
             if voice:
                 await self.set_voice(True)
             self.respond(None)
+            self.spawn(self.watch_clock())
             while True:
                 message = await self.ws.receive()
                 if message["type"] == "websocket.disconnect":
@@ -91,7 +100,9 @@ class Conversation:
                 if (audio := message.get("bytes")) is not None:
                     await self.on_microphone(audio)
                 elif text := message.get("text"):
-                    if not await self.on_message(text):
+                    if self.is_flood():
+                        await self.leave(4429)
+                    if self.leaving or not await self.on_message(text):
                         break
         except WebSocketDisconnect:
             pass
@@ -102,16 +113,38 @@ class Conversation:
             for task in self.background:
                 task.cancel()
 
+    async def leave(self, code: int) -> None:
+        """Close from this side. The reason goes in a message too, because some hosts drop the code."""
+        if self.leaving:
+            return
+        self.leaving = code
+        await self.send("refused", code=code)
+        with contextlib.suppress(Exception):
+            await self.ws.close(code)
+
+    async def watch_clock(self) -> None:
+        """A forgotten tab shouldn't keep a microphone and two paid connections open."""
+        started = time.monotonic()
+        while not self.leaving:
+            await asyncio.sleep(min(5, self.settings.idle_minutes * 20))
+            idle = time.monotonic() - self.spoke_at > self.settings.idle_minutes * 60
+            if idle or time.monotonic() - started > self.settings.longest_minutes * 60:
+                await self.leave(4408)
+
+    def is_flood(self) -> bool:
+        now = time.monotonic()
+        self.messages.append(now)
+        return len(self.messages) == MESSAGES_A_MINUTE and now - self.messages[0] < 60
+
     async def on_message(self, raw: str) -> bool:
         try:
             message = json.loads(raw)
             kind = message["type"]
         except (ValueError, TypeError, KeyError):
             return True
-        if kind == "text" and (text := str(message.get("text", "")).strip()[:4000]):
+        if kind == "text" and (text := guard.clean(str(message.get("text", "")))):
             await self.interrupt()
-            await self.accept(text)
-            self.respond(text)
+            await self.take_turn(text)
         elif kind == "hush":
             await self.interrupt()
         elif kind == "voice":
@@ -233,7 +266,9 @@ class Conversation:
         return replying or self.playing or bool(self.speaker and self.speaker.busy)
 
     async def on_speech(self, event: str, transcript: str) -> None:
-        transcript = transcript.strip()
+        transcript = guard.clean(transcript)
+        if transcript:
+            self.spoke_at = time.monotonic()
 
         if event in ("StartOfTurn", "Update"):
             if self.agent_active:
@@ -268,19 +303,31 @@ class Conversation:
             await self.unduck()
             if not transcript:
                 return
-            if self.draft_text == transcript and self.reply:
-                await self.accept(transcript)
-                self.draft_text = None
-                self.confirmed.set()
-            else:
+            if self.draft_text != transcript or not self.reply:
                 await self.cancel_reply()
-                await self.accept(transcript)
-                self.respond(transcript)
+            await self.take_turn(transcript)
 
     async def unduck(self) -> None:
         if self.ducked:
             self.ducked = False
             await self.send("duck", on=False)
+
+    async def take_turn(self, text: str) -> None:
+        """Answer a finished turn, unless this person is over their limit. Words that point to danger always count."""
+        self.spoke_at = time.monotonic()
+        settings = self.settings
+        over = self.limits.allow(f"turn:{self.user.id}", settings.turns_a_minute, settings.turns_a_day)
+        if over and not safety.keyword_hit(text):
+            await self.send("user_partial", text="")
+            await self.send("notice", code=over)
+            await self.cancel_reply()
+            return
+        await self.accept(text)
+        if self.draft_text == text:  # an early draft is already answering this
+            self.draft_text = None
+            self.confirmed.set()
+        else:
+            self.respond(text)
 
     async def accept(self, text: str) -> None:
         self.save_message(self.add("user", text))
@@ -340,34 +387,53 @@ class Conversation:
         self.reply = asyncio.create_task(self._reply(history, self.check, self.confirmed))
 
     async def assess(self, history: list[dict], confirmed: asyncio.Event) -> str:
-        risk = await self.llm.assess(history)
+        """What the message is, apart from its risk, which goes to self.risk."""
+        text = history[-1]["content"]
+        if guard.rule(text) == "noise":
+            return "noise"  # nothing to judge, so save the request
+        risk, kind = await self.llm.assess(history)
         await confirmed.wait()
         self.risk = safety.highest(self.risk, risk)
         if risk == "crisis":
             self.save(lambda: self.store.update_conversation(self.user, self.id, {"crisis": True}))
             await self.send("crisis", helplines=helplines.for_country(self.profile.get("country")))
-        return risk
+        if kind == "attack":
+            log.info("Turned away an attempt to change the agent")
+            message = next((m for m in reversed(self.history) if m["role"] == "user" and m["content"] == text), None)
+            if message:
+                message["flag"] = kind
+                self.save_message(message)
+        return kind
 
     async def _reply(self, history: list[dict], check: asyncio.Task | None, confirmed: asyncio.Event) -> None:
         drafts: list[asyncio.Task] = []
         greeting = check is None
 
-        def draft(risk: str) -> asyncio.Queue:
+        def draft(risk: str, kind: str = "ok") -> asyncio.Queue:
             queue: asyncio.Queue = asyncio.Queue()
-            drafts.append(asyncio.create_task(self._draft(risk, greeting, history, queue)))
+            if kind in guard.SAID:
+                queue.put_nowait(guard.said(kind, self.turn))
+                queue.put_nowait(None)
+            else:
+                drafts.append(asyncio.create_task(self._draft(risk, kind, greeting, history, queue)))
             return queue
 
         try:
             # Write the reply and check for risk at the same time. If the check
             # finds something, that draft is thrown away unheard.
-            risk = self.risk
-            queue = draft(risk)
+            risk, kind = self.risk, "ok"
+            suspect = not greeting and guard.rule(history[-1]["content"]) != "ok"
+            queue = None if suspect else draft(risk)
             if check:
-                await asyncio.shield(check)
+                kind = await asyncio.shield(check)
             await confirmed.wait()
-            if self.risk != risk:
-                drafts[-1].cancel()
-                queue = draft(self.risk)
+            again = queue is None or self.risk != risk or kind != "ok"
+            if self.risk == "crisis" and kind != "noise":
+                kind = "ok"  # after a crisis, never turn them away
+            if again:
+                for task in drafts:
+                    task.cancel()
+                queue = draft(self.risk, kind)
             await self._deliver(queue)
             if self.risk == "concern":
                 self.risk = "none"  # asked about; a crisis stays for the whole conversation
@@ -382,10 +448,12 @@ class Conversation:
             for task in drafts:
                 task.cancel()
 
-    async def _draft(self, risk: str, greeting: bool, history: list[dict], queue: asyncio.Queue) -> None:
+    async def _draft(self, risk: str, kind: str, greeting: bool, history: list[dict], queue: asyncio.Queue) -> None:
         try:
             live = prompts.risk(risk, self.profile.get("country"))
-            if not live and greeting:
+            if not live and kind == "misuse":
+                live = prompts.load("misuse")
+            elif not live and greeting:
                 live = prompts.load("topic").replace("{topic}", self.topic) if self.topic else prompts.load(self.opening)
             elif not live:
                 live = await self.memory.recall(history[-1]["content"], self.known["memories"])
@@ -438,10 +506,15 @@ class Conversation:
         await self.send("assistant_done")
 
     async def _speak_queue(self, queue: asyncio.Queue, emit) -> None:
+        leak = guard.Leak(prompts.load("persona"), prompts.load("safety_policy"))
         while (item := await queue.get()) is not None:
             if isinstance(item, Exception):
                 log.warning("Groq failed: %s: %s", item.__class__.__name__, item)
                 await self.send("notice", code=_explain(item))
+                break
+            if leak.found(item):
+                log.warning("Stopped a reply that recited the instructions")
+                await emit("... " + guard.said("attack", self.turn))
                 break
             await emit(item)
 
@@ -516,7 +589,7 @@ class Conversation:
         await self.set_voice(False)
 
     async def on_microphone(self, pcm: bytes) -> None:
-        if not self.voice or len(pcm) > 65536 or len(pcm) % 2:
+        if not self.voice or len(pcm) > 65536 or len(pcm) % 2 or not self.microphone.allow(len(pcm)):
             return
         if self.listener:
             await self.listener.send(pcm)

@@ -29,10 +29,16 @@ const NOTICES: Record<string, string> = {
   error: "The reply didn’t come through. Try saying that again.",
   no_speech: "The voice cut out, so this reply is text only.",
   voice_unavailable: "Voice couldn’t start. Check DEEPGRAM_API_KEY in backend/.env. You can type for now.",
+  too_fast: "That was a lot at once. Wait a few seconds, then say it again.",
+  daily_limit:
+    "That’s all the talking for today. Come back tomorrow. If you need someone now, call a local helpline or emergency number.",
   voice_lost: "The voice connection dropped. You can type, or turn the microphone back on.",
 };
 
 const CLOSED: Record<number, string> = {
+  4408: "The conversation was closed after a long quiet spell. Start again to carry on where you were.",
+  4409: "You opened a conversation somewhere else, so this one was closed.",
+  4429: "Too many conversations or messages in a short time. Wait a while, then start again.",
   4401: "You’ve been logged out. Log in again to carry on.",
   4503: "The backend isn’t ready. Check GROQ_API_KEY and MongoDB, then restart it.",
 };
@@ -79,17 +85,23 @@ export class Talk {
     ws.binaryType = "arraybuffer";
     this.ws = ws;
     ws.onopen = () => this.send({ type: "start", ticket, voice: ready, tz: timeZone(), topic });
-    ws.onmessage = ({ data }) =>
-      typeof data === "string" ? this.receive(JSON.parse(data)) : this.player?.push(data);
-    ws.onclose = ({ code }) => {
+    const closed = (code: number) => {
       if (this.ws !== ws) return;
       this.ws = null;
       this.release();
       this.set({
         phase: "ended",
         voice: false,
-        notice: CLOSED[code] ?? "The connection dropped. Check that the backend is running, then start again.",
+        notice: CLOSED[code] ?? "The connection dropped. Start again to carry on where you were.",
       });
+    };
+    ws.onclose = ({ code }) => closed(code);
+    ws.onmessage = ({ data }) => {
+      if (typeof data !== "string") return this.player?.push(data);
+      const message = JSON.parse(data);
+      if (message.type !== "refused") return this.receive(message);
+      ws.close();
+      closed(message.code);
     };
   }
 

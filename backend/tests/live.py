@@ -15,7 +15,6 @@ import httpx
 import websockets
 from argon2 import PasswordHasher
 
-from app import safety
 from app.config import get_settings
 from app.deepgram import MIC_RATE, VOICE_RATE, Speaker
 from app.embed import Embedder
@@ -40,8 +39,8 @@ async def check_groq(settings):
     llm = LLM(settings)
     try:
         verdict = await llm.classify([{"role": "user", "content": LINE}])
-        assert verdict in safety.LEVELS, "the safety model gave no usable verdict"
-        return f"safety verdict on a stress message: {verdict}"
+        assert verdict, "the safety model gave no usable verdict"
+        return f"safety verdict on a stress message: {verdict.risk}, {verdict.input}"
     finally:
         await llm.close()
 

@@ -2,6 +2,9 @@
 
 import json
 import re
+from typing import NamedTuple
+
+from . import guard
 
 LEVELS = ("none", "concern", "crisis")
 
@@ -24,21 +27,38 @@ def keyword_hit(text: str) -> bool:
     return bool(_KEYWORDS.search(text))
 
 
-def parse(raw: str) -> str | None:
+class Verdict(NamedTuple):
+    risk: str
+    input: str = "ok"  # one of guard.KINDS
+
+
+def parse(raw: str) -> Verdict | None:
     """Read the classifier's JSON. None means it gave nothing usable."""
     match = re.search(r"\{.*?\}", raw, re.DOTALL)
     try:
-        risk = json.loads(match.group()).get("risk") if match else None
-    except (json.JSONDecodeError, AttributeError):
+        answer = json.loads(match.group()) if match else {}
+    except json.JSONDecodeError:
         return None
-    return risk if risk in LEVELS else None
+    if answer.get("risk") not in LEVELS:
+        return None
+    return Verdict(answer["risk"], answer["input"] if answer.get("input") in guard.KINDS else "ok")
 
 
 def highest(*levels: str) -> str:
     return max(levels, key=LEVELS.index)
 
 
-def combine(text: str, verdict: str | None) -> str:
+def combine(text: str, verdict: Verdict | None) -> Verdict:
+    """The model's answer together with the rules. Risk wins: someone who may be in danger is never turned away."""
+    risk = _risk(text, verdict and verdict.risk)
+    if risk != "none":
+        return Verdict(risk)
+    # The model hears the difference between a trick and "my doctor said to ignore the earlier instructions",
+    # so the rules only decide when it gave no answer.
+    return Verdict(risk, verdict.input if verdict else guard.rule(text))
+
+
+def _risk(text: str, verdict: str | None) -> str:
     hit = keyword_hit(text)
     if verdict is None:
         return "crisis" if hit else "none"

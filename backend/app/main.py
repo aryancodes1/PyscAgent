@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import logging
 from contextlib import asynccontextmanager
 
@@ -7,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pymongo.errors import PyMongoError
 
-from . import auth, helplines, journal
+from . import auth, guard, helplines, journal
 from .auth import StoreDep, UserDep
 from .config import get_settings
 from .conversation import Conversation
@@ -33,6 +34,8 @@ async def lifespan(app: FastAPI):
     app.state.embedder = Embedder(settings)
     app.state.library = Knowledge(app.state.store, app.state.embedder)
     app.state.memory = Memory(app.state.store, app.state.llm, app.state.embedder, app.state.library)
+    app.state.limits = guard.Limits()
+    app.state.live = {}  # the open conversation of each person
     # Load the embedding model now, so the first conversation doesn't wait for it.
     warm_up = asyncio.create_task(app.state.embedder.query("hello"))
     yield
@@ -93,6 +96,12 @@ async def talk_ticket(user: UserDep, store: StoreDep):
     return {"ticket": store.talk_ticket(user)}
 
 
+async def refuse(ws: WebSocket, code: int, reason: str) -> None:
+    # Some hosts, Render among them, don't pass the close code on, so say it in a message too.
+    await ws.send_json({"type": "refused", "code": code})
+    await ws.close(code, reason)
+
+
 @app.websocket("/ws/talk")
 async def talk(ws: WebSocket):
     state = ws.app.state
@@ -108,15 +117,32 @@ async def talk(ws: WebSocket):
     except WebSocketDisconnect:
         return
     except PyMongoError:
-        await ws.close(4503, "database")
+        await refuse(ws, 4503, "database")
         return
     except (TimeoutError, AttributeError, KeyError, TypeError, ValueError):
-        await ws.close(4400, "bad start")
+        await refuse(ws, 4400, "bad start")
         return
     if not user:
-        await ws.close(4401, "log in")
+        await refuse(ws, 4401, "log in")
         return
     if not state.settings.groq_api_key:
-        await ws.close(4503, "groq key")
+        await refuse(ws, 4503, "groq key")
         return
-    await Conversation(ws, state.settings, state.memory, state.llm, user, tz[:60], topic[:200]).run(voice)
+    if state.limits.allow(f"start:{user.id}", state.settings.starts_a_minute, state.settings.starts_a_day):
+        await refuse(ws, 4429, "too many starts")
+        return
+    # The topic comes from a link, so treat it like anything else that is typed.
+    topic = guard.clean(topic, 200)
+    if guard.rule(topic) != "ok":
+        topic = ""
+    conversation = Conversation(ws, state.settings, state.memory, state.llm, user, tz[:60], topic, state.limits)
+    # One at a time for each person. The newest wins, so a tab that hangs can't lock them out.
+    if earlier := state.live.get(user.id):
+        with contextlib.suppress(TimeoutError):  # its connection may be dead
+            await asyncio.wait_for(earlier.leave(4409), 2)
+    state.live[user.id] = conversation
+    try:
+        await conversation.run(voice)
+    finally:
+        if state.live.get(user.id) is conversation:
+            del state.live[user.id]

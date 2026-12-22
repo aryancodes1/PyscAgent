@@ -41,7 +41,7 @@ fi
 [ "$port" = 3000 ] || export FRONTEND_ORIGINS="${FRONTEND_ORIGINS:-http://localhost:$port,http://127.0.0.1:$port}"
 
 trap 'kill 0' EXIT
-(cd backend && exec .venv/bin/python -m uvicorn app.main:app --port 8000 --reload --reload-dir app) &
+(cd backend && exec .venv/bin/python -m uvicorn app.main:app --port 8000 --ws-max-size 131072 --reload --reload-dir app) &
 (cd frontend && exec npm run dev -- --port "$port") &
 echo "Open http://localhost:$port"
 wait

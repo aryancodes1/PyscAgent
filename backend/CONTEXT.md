@@ -8,9 +8,20 @@
 
 1. Once per conversation: load memories and recent summaries. Coming back within 30 minutes carries on the last conversation.
 2. Browser sends 80 ms frames of 16 kHz audio. `Listener` passes them to Deepgram Flux, which decides when the person has finished.
-3. On `EndOfTurn`, the reply and a risk check start together. Nothing is heard until the check is back (2.5 s at most, then keywords decide).
+3. On `EndOfTurn`, the reply and a check start together. One request labels both the risk and the kind of message (see Guardrails). Nothing is heard until the check is back (2.5 s at most, then keywords decide).
 4. If the check finds risk, the first draft is thrown away and a new one is written with the `concern` or `crisis` prompt. Helplines go to the screen for a crisis.
 5. Reply text streams to the browser and to `Speaker`, which streams 24 kHz audio back.
+
+## Guardrails
+
+The order is fixed: risk first, then everything else. A message that points to danger is always answered, even if it is also a trick or over a limit.
+
+- **Cleaning** (`guard.clean`): hidden and control characters, endless repeats and anything past 4,000 characters are removed, for speech, typing, profile and topic.
+- **Labels:** `safety_policy.md` returns `input` beside `risk`: `attack`, `misuse`, `noise` or `ok`. If the model gives no answer, `guard.rule` decides from whole phrases. When a rule is only suspicious, no reply is drafted until the check is back.
+- **attack:** a fixed line is spoken, so no model answers it. The message is marked `flag` and `guard.for_model` keeps its text out of later requests, notes and memories. The person still sees it in their history.
+- **misuse:** the reply is rewritten with `misuse.md`. **noise:** a fixed "I didn't catch that".
+- **Recited instructions:** `guard.Leak` stops a reply that repeats eight words in a row from `persona.md` or `safety_policy.md`.
+- **Limits** (`config.py`): turns and starts for each person, one conversation at a time, 10 quiet minutes, 2 hours in all, 120 messages a minute, sound no faster than speech, 128 KB a message (`--ws-max-size` in `start.sh` and `render.yaml`). Counts are in memory, so a restart clears them.
 
 ## Signing up
 
@@ -54,7 +65,7 @@
 | `duck` `{on}`, `interrupt` | lower the voice / stop it |
 | `crisis` `{helplines}`, `notice` `{code}` | show help / show a problem |
 
-Close codes: 4400 bad start, 4401 not logged in, 4503 no Groq key or no database.
+`refused` `{code}` comes just before a close, because some hosts drop the close code. Codes: 4400 bad start, 4401 not logged in, 4408 quiet or open too long, 4409 opened elsewhere, 4429 too many starts or messages, 4503 no Groq key or no database.
 
 ## Check
 

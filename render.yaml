@@ -9,7 +9,7 @@ services:
     rootDir: backend
     buildCommand: pip install -r requirements.txt && python -m app.embed
     # One process: conversations and login limits live in its memory.
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --ws-max-size 131072
     healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION

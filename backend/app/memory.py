@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 from . import prompts
 from .embed import Embedder, similarity
+from .guard import for_model
 from .knowledge import Knowledge
 from .llm import LLM
 from .store import Store, User, now
@@ -69,7 +70,7 @@ def ago(then: datetime, today: datetime) -> str:
 
 def transcript(messages: list[dict], tz: ZoneInfo) -> str:
     return "\n".join(
-        f"[{m['at'].astimezone(tz):%d %b %H:%M}] {'Person' if m['role'] == 'user' else 'Companion'}: {m['content']}"
+        f"[{m['at'].astimezone(tz):%d %b %H:%M}] {'Person' if m['role'] == 'user' else 'Companion'}: {for_model(m)}"
         for m in messages)
 
 
@@ -125,10 +126,11 @@ class Memory:
         room = self.llm.budget - sum(tokens(m["content"]) for m in [*messages, last])
         kept: list[dict] = []
         for message in reversed(history):
-            room -= tokens(message["content"])
+            text = for_model(message)
+            room -= tokens(text)
             if room < 0 and len(kept) >= 2:
                 break
-            kept.append({"role": message["role"], "content": message["content"]})
+            kept.append({"role": message["role"], "content": text})
         messages += reversed(kept)
         # The last user message stays last, so the model answers it.
         messages.insert(len(messages) - 1 if kept else len(messages), last)

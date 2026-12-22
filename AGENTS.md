@@ -18,6 +18,7 @@ A voice-first AI companion that talks like a friend and uses psychology methods.
 | personality or conversation style | `backend/app/prompts/persona.md` |
 | psychology methods | `backend/app/prompts/methods.md` |
 | crisis behaviour | `backend/app/safety.py`, `backend/app/prompts/{safety_policy,concern,crisis}.md`, `backend/app/helplines.py` |
+| input guardrails, limits | `backend/app/guard.py`, `backend/app/prompts/{safety_policy,misuse}.md` |
 | turn-taking, interrupting, latency | `backend/app/conversation.py` |
 | memory, summarising, what goes in a request | `backend/app/memory.py`, `backend/app/prompts/{reflect,compact}.md` |
 | Today plans, progress, history | `backend/app/journal.py`, `backend/app/prompts/today.md` |

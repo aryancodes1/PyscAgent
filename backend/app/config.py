@@ -20,6 +20,14 @@ class Settings(BaseSettings):
     context_limit: int = 100_000
     safety_timeout_s: float = 2.5
 
+    # Limits for each person, so that one can't use up the Groq allowance for all.
+    turns_a_minute: int = 20
+    turns_a_day: int = 150
+    starts_a_minute: int = 6
+    starts_a_day: int = 60
+    idle_minutes: float = 10  # without a word from them, the conversation is closed
+    longest_minutes: float = 120
+
     deepgram_api_key: str = ""
     deepgram_ws_url: str = "wss://api.deepgram.com"
     deepgram_stt_model: str = "flux-general-en"

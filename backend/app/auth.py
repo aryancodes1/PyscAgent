@@ -11,6 +11,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from pydantic import AfterValidator, BaseModel, EmailStr, Field, StringConstraints
 from pymongo.errors import DuplicateKeyError
 
+from . import guard
 from .mail import MailError
 from .store import CODE_MINUTES, SESSION_DAYS, Store, User
 
@@ -30,14 +31,15 @@ _sends: dict[str, list[float]] = {}
 
 Email = Annotated[EmailStr, AfterValidator(lambda e: e.strip().lower()), StringConstraints(max_length=254)]
 Password = Annotated[str, StringConstraints(min_length=10, max_length=200)]
-Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)]
+Clean = AfterValidator(guard.clean)
+Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=60), Clean]
 
 
 class ProfileIn(BaseModel):
     name: Short = ""
     pronouns: Short = ""
     country: Annotated[str, StringConstraints(pattern=r"^([A-Z]{2})?$")] = ""
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=600)] = ""
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=600), Clean] = ""
     remember: bool = True
 
 
