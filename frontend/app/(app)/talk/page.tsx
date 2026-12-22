@@ -138,7 +138,7 @@ function TalkScreen() {
         </form>
       )}
 
-      <div className="actions centre">
+      <div className={live ? "actions centre controls" : "actions centre"}>
         {!live ? (
           <>
             <button className="primary big" onClick={() => start(true)}>
@@ -170,7 +170,7 @@ function TalkScreen() {
                 talk.current?.end();
                 router.push("/mood");
               }}>
-              End and see my mood
+              End and see mood
             </button>
           </>
         )}

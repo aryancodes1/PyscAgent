@@ -11,6 +11,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  viewportFit: "cover", // the safe-area insets in globals.css need it
+  interactiveWidget: "resizes-content", // the page shrinks above the keyboard, so Send stays in sight
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#cfdde8" },
     { media: "(prefers-color-scheme: dark)", color: "#101b33" },

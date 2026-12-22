@@ -860,6 +860,17 @@ async def test_reciting_the_instructions_is_stopped(app, db):
 
 
 @scenario()
+async def test_breath_holding_never_reaches_them(app, db):
+    app.groq.reply = "Breathe in for four. Hold for seven. Breathe out for eight."
+    async with app.talk(voice=False) as talk:
+        talk.clear()
+        await talk.send(type="text", text="walk me through 4-7-8 breathing")
+        await talk.until("assistant_done")
+        assert talk.said.split() == "Breathe in for four. Breathe out for eight.".split()
+        assert "you leave the holds out" in str(app.replies[-1]["messages"])
+
+
+@scenario()
 async def test_one_conversation_at_a_time(app, db):
     async with app.talk(voice=False) as first, app.talk(voice=False) as second:
         assert (await first.until("refused"))["code"] == 4409

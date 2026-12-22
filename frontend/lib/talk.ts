@@ -56,6 +56,7 @@ export class Talk {
   private samples = new Float32Array(512);
   private nextId = 1;
   private replyId = 0;
+  private awake: WakeLockSentinel | null = null;
 
   constructor(private onChange: (state: TalkState) => void) {}
 
@@ -105,6 +106,19 @@ export class Talk {
     };
   }
 
+  /** Keep a phone's screen on while talking: when it locks, the browser stops the microphone. */
+  private stayAwake = async () => {
+    if (document.visibilityState !== "visible" || !this.stream) return;
+    void this.context?.resume();
+    try {
+      const lock = await navigator.wakeLock?.request("screen");
+      if (this.stream) this.awake = lock ?? null;
+      else void lock?.release();
+    } catch {
+      // Refused, for example on low battery. Talking still works.
+    }
+  };
+
   private async openMicrophone(): Promise<boolean> {
     if (this.stream) return true;
     try {
@@ -132,6 +146,9 @@ export class Talk {
       this.micAnalyser.fftSize = 512;
       source.connect(this.micAnalyser);
       source.connect(worklet);
+      // The browser drops the lock whenever the page is hidden.
+      document.addEventListener("visibilitychange", this.stayAwake);
+      void this.stayAwake();
       return true;
     } catch (error) {
       console.error(error);
@@ -258,6 +275,9 @@ export class Talk {
     this.source?.disconnect();
     if (this.worklet) this.worklet.port.onmessage = null;
     this.stream = this.source = this.worklet = this.micAnalyser = null;
+    document.removeEventListener("visibilitychange", this.stayAwake);
+    void this.awake?.release();
+    this.awake = null;
   }
 
   private release() {

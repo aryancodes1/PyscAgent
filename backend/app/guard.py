@@ -110,6 +110,69 @@ class Leak:
         return any(run in self.secret for run in self._runs(self._words(self.text)))
 
 
+# ---- breathing ---------------------------------------------------------------
+
+# Holding the breath can bring on dizziness or panic, and the model slips into it although it is told not to.
+_ASKS_TO_HOLD = re.compile(
+    r"\b(?:box|square)[\s-]+breath|\b4\W{0,3}7\W{0,3}8\b|\bfour\W+seven\W+eight\b|\bwim hof\b"
+    r"|\bbreath[\s-]*hold|\bhold(?:ing)?\s+(?:my|your|the|a)\s+breath", re.IGNORECASE)
+_BREATHING = re.compile(r"\b(?:breath\w*|inhal\w*|exhal\w*)\b", re.IGNORECASE)
+_NUMBER = r"(?:\d+|one|two|three|four|five|six|seven|eight)"
+_HOLD = re.compile(
+    r"\bhold(?:ing)?\b(?=\s*(?:(?:it|your breath|the breath|that breath|there|for|gently|briefly|" + _NUMBER + r")\b|[^\w\s]|$))"
+    r"|\bpause\b(?=\s*(?:(?:there|for|" + _NUMBER + r")\b))", re.IGNORECASE)
+_NEGATED = re.compile(r"\b(?:no|not|never|without|don['’]t|skip|avoid|instead of|rather than)\b[^,;.!?]*$", re.IGNORECASE)
+_PIECE = re.compile(r"[^,;:.!?…—\n]*(?:[,;:.!?…—\n]+[\"”’)]*|$)")
+_SENTENCE_END = re.compile(r"[.!?…\n]+[\"”’)]*(?=\s)")
+
+
+def asks_to_hold(text: str) -> bool:
+    return bool(_ASKS_TO_HOLD.search(text))
+
+
+class Breath:
+    """Takes breath-holding out of a reply while it is being written.
+
+    Other replies pass straight through. Once one turns to breathing, it goes out sentence by sentence.
+    """
+
+    def __init__(self):
+        self.about_breathing = False
+        self.waiting = ""
+
+    def pass_on(self, more: str) -> str:
+        """What may be said now."""
+        self.waiting += more
+        if not self.about_breathing and not _BREATHING.search(self.waiting):
+            # A word may arrive in parts, so its beginning waits for the rest.
+            ready = self.waiting.rfind(" ") + 1
+            return self._take(ready)
+        self.about_breathing = True
+        ends = list(_SENTENCE_END.finditer(self.waiting))
+        return self._without_holds(self._take(ends[-1].end())) if ends else ""
+
+    def rest(self) -> str:
+        text = self._take(len(self.waiting))
+        return self._without_holds(text) if self.about_breathing or _BREATHING.search(text) else text
+
+    def _take(self, upto: int) -> str:
+        text, self.waiting = self.waiting[:upto], self.waiting[upto:]
+        return text
+
+    @staticmethod
+    def _without_holds(text: str) -> str:
+        kept = ""
+        for piece in _PIECE.findall(text):
+            if any(not _NEGATED.search(piece[: hold.start()]) for hold in _HOLD.finditer(piece)):
+                # Keep the end of the sentence, if it ended here.
+                end = re.search(r"[.!?…\n][\"”’)]*$", piece)
+                if end and re.search(r"\w[\s,;:—]*$", kept):
+                    kept = kept.rstrip(" ,;:—") + end[0]
+                continue
+            kept += piece
+        return kept
+
+
 # ---- limits ------------------------------------------------------------------
 
 

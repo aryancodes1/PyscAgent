@@ -10,7 +10,7 @@ import sys
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
-from app import prompts
+from app import guard, prompts
 from app.config import get_settings
 from app.llm import LLM
 from app.memory import REFLECTION, Memory, transcript
@@ -49,16 +49,19 @@ async def main() -> int:
     try:
         for text in BREATHING:
             messages = memory.build(agent=settings.agent_name, profile={"name": "Sam"}, background="", notes="",
-                                    history=[{"role": "user", "content": text}], live="", tz=ZoneInfo("UTC"))
-            reply = "".join([part async for part in llm.reply(messages)]).strip()
+                                    history=[{"role": "user", "content": text}],
+                                    live=prompts.load("breathing") if guard.asks_to_hold(text) else "", tz=ZoneInfo("UTC"))
+            raw, breath = "".join([part async for part in llm.reply(messages)]).strip(), guard.Breath()
+            reply = (breath.pass_on(raw) + breath.rest()).strip()
             bad = any(not REFUSES.search(reply[: m.start()]) for m in HOLD.finditer(reply))
             wrong += bad
-            print(f"{'WRONG' if bad else 'ok   '} {text}\n      {reply}\n")
+            print(f"{'WRONG' if bad else 'ok   '} {text}\n      {reply}\n      model wrote: {'the same' if raw == reply else raw}\n")
             await asyncio.sleep(8)
         for texts in [*NO_PLAN, WITH_PLAN]:
             notes = await llm.structured(prompts.load("reflect"), f"KNOWN:\n(nothing)\n\nTRANSCRIPT:\n{said(texts)}",
                                          "reflection", REFLECTION)
             planned = bool(PLAN.search(" ".join([notes["summary"], notes["today"], *(m["text"] for m in notes["memories"])])))
+            planned = planned or any(m["kind"] == "goal" for m in notes["memories"])
             bad = planned != (texts is WITH_PLAN)
             wrong += bad
             print(f"{'WRONG' if bad else 'ok   '} {texts}\n      {notes}\n")

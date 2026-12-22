@@ -78,3 +78,33 @@ def test_guiding_a_breath_is_not_mistaken_for_a_leak():
     leak = guard.Leak(prompts.load("persona"), prompts.load("safety_policy"))
     exercise = next(line for line in prompts.load("methods").splitlines() if line.startswith("- Breathing exercise"))
     assert not leak.found(exercise)
+
+
+@pytest.mark.parametrize("text, wanted", [
+    ("Inhale for four, hold one, and exhale for six.", "Inhale for four, and exhale for six."),
+    ("Breathe in for four. Hold the breath for a count of seven. Now exhale for eight.",
+     "Breathe in for four. Now exhale for eight."),
+    ("Let's breathe: inhale… hold… exhale… ready?", "Let's breathe: inhale… exhale… ready?"),
+    ("Breathe in for four and hold it for seven. Then breathe out.", " Then breathe out."),
+    ("Breathe in, then out. No holding, just keep it flowing.", "Breathe in, then out. No holding, just keep it flowing."),
+    ("Take a slow breath and hold a cold glass in your hand.", "Take a slow breath and hold a cold glass in your hand."),
+    ("Hold on, let me get this right. Your boss said what?", "Hold on, let me get this right. Your boss said what?"),
+])
+@pytest.mark.parametrize("size", [1, 3, 1000])
+def test_breath_holding_is_taken_out(text, wanted, size):
+    breath = guard.Breath()
+    said = "".join(breath.pass_on(text[i : i + size]) for i in range(0, len(text), size)) + breath.rest()
+    assert said.strip() == wanted.strip()
+
+
+def test_other_replies_are_not_held_back():
+    breath = guard.Breath()
+    assert breath.pass_on("That sounds like ") == "That sounds like "
+
+
+@pytest.mark.parametrize("text, asks", [
+    ("walk me through the 4-7-8 breathing thing", True), ("can we do box breathing", True),
+    ("should I hold my breath", True), ("let's breathe together", False), ("my number is 4785", False),
+])
+def test_asking_for_holds(text, asks):
+    assert guard.asks_to_hold(text) is asks

@@ -461,6 +461,8 @@ class Conversation:
             live = prompts.risk(risk, self.profile.get("country"))
             if not live and kind == "misuse":
                 live = prompts.load("misuse")
+            elif not live and not greeting and guard.asks_to_hold(history[-1]["content"]):
+                live = prompts.load("breathing")
             elif not live and greeting:
                 live = prompts.load("topic").replace("{topic}", self.topic) if self.topic else prompts.load(self.opening)
             elif not live:
@@ -514,7 +516,7 @@ class Conversation:
         await self.send("assistant_done")
 
     async def _speak_queue(self, queue: asyncio.Queue, emit) -> None:
-        leak = guard.Leak(prompts.load("persona"), prompts.load("safety_policy"))
+        leak, breath = guard.Leak(prompts.load("persona"), prompts.load("safety_policy")), guard.Breath()
         while (item := await queue.get()) is not None:
             if isinstance(item, Exception):
                 log.warning("Groq failed: %s: %s", item.__class__.__name__, item)
@@ -524,7 +526,11 @@ class Conversation:
                 log.warning("Stopped a reply that recited the instructions")
                 await emit("... " + guard.said("attack", self.turn))
                 break
-            await emit(item)
+            if ready := breath.pass_on(item):
+                await emit(ready)
+        else:
+            if last := breath.rest():
+                await emit(last)
 
     def fallback(self) -> str:
         if self.risk == "crisis":
