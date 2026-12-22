@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CountrySelect } from "@/components/CountrySelect";
@@ -7,13 +8,15 @@ import { useSession } from "@/components/Session";
 import {
   changePassword, deleteMe, deleteMemory, exportAll, getMemories, logOut, updateMe, type Memory,
 } from "@/lib/api";
+import { COUNTRIES } from "@/lib/countries";
 
-export default function You() {
+export default function Settings() {
   const router = useRouter();
   const { user, health, setUser } = useSession();
   const [fields, setFields] = useState(user);
   const [memories, setMemories] = useState<Memory[]>([]);
   const [message, setMessage] = useState<{ where: string; text: string } | null>(null);
+  const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
@@ -46,48 +49,79 @@ export default function You() {
     URL.revokeObjectURL(link.href);
   }
 
+  const profile = [
+    ["Name", user.name],
+    ["Email", user.email],
+    ["Pronouns", user.pronouns],
+    ["Country", COUNTRIES.find(({ code }) => code === user.country)?.name],
+    ["What brings you here", user.reason],
+    ["Saving conversations", user.remember ? "On, encrypted" : "Off"],
+  ];
+
   return (
     <main className="page">
-      <h1>Account</h1>
+      <h1>Settings</h1>
 
       <section>
-        <h2>About you</h2>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            const { name, pronouns, country, reason, remember } = fields;
-            void attempt("about", async () => setUser(await updateMe({ name, pronouns, country, reason, remember })), "Saved.");
-          }}
-        >
-          <div className="row">
+        <h2>Your profile</h2>
+        {editing ? (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const { name, pronouns, country, reason, remember } = fields;
+              void attempt("profile", async () => {
+                setUser(await updateMe({ name, pronouns, country, reason, remember }));
+                setEditing(false);
+              }, "Saved.");
+            }}
+          >
+            <div className="row">
+              <label>
+                What should {health.agent} call you?
+                <input name="name" autoComplete="given-name" value={fields.name} maxLength={60}
+                  onChange={(e) => setFields({ ...fields, name: e.target.value })} />
+              </label>
+              <label>
+                Pronouns
+                <input name="pronouns" autoComplete="off" value={fields.pronouns} maxLength={60}
+                  onChange={(e) => setFields({ ...fields, pronouns: e.target.value })} />
+              </label>
+            </div>
+            <CountrySelect value={fields.country} onChange={(country) => setFields({ ...fields, country })} />
             <label>
-              What should {health.agent} call you?
-              <input name="name" autoComplete="given-name" value={fields.name} maxLength={60}
-                onChange={(e) => setFields({ ...fields, name: e.target.value })} />
+              What brings you here?
+              <textarea name="reason" value={fields.reason} maxLength={600} rows={3}
+                onChange={(e) => setFields({ ...fields, reason: e.target.value })} />
             </label>
-            <label>
-              Pronouns
-              <input name="pronouns" autoComplete="off" value={fields.pronouns} maxLength={60}
-                onChange={(e) => setFields({ ...fields, pronouns: e.target.value })} />
+            <label className="check">
+              <input type="checkbox" checked={fields.remember}
+                onChange={(e) => setFields({ ...fields, remember: e.target.checked })} />
+              <span>
+                Save my conversations
+                <small>Encrypted. Switching this off keeps what is already saved until you delete it.</small>
+              </span>
             </label>
-          </div>
-          <CountrySelect value={fields.country} onChange={(country) => setFields({ ...fields, country })} />
-          <label>
-            What brings you here?
-            <textarea name="reason" value={fields.reason} maxLength={600} rows={3}
-              onChange={(e) => setFields({ ...fields, reason: e.target.value })} />
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={fields.remember}
-              onChange={(e) => setFields({ ...fields, remember: e.target.checked })} />
-            <span>
-              Save my conversations
-              <small>Encrypted. Switching this off keeps what is already saved until you delete it.</small>
-            </span>
-          </label>
-          <button className="primary">Save changes</button>
-          {note("about")}
-        </form>
+            <div className="actions">
+              <button className="primary">Save changes</button>
+              <button type="button" onClick={() => { setEditing(false); setMessage(null); }}>Cancel</button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <dl className="profile">
+              {profile.map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value || "Not given"}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="actions">
+              <button onClick={() => { setFields(user); setMessage(null); setEditing(true); }}>Edit profile</button>
+            </div>
+          </>
+        )}
+        {note("profile")}
       </section>
 
       <section>
@@ -116,8 +150,7 @@ export default function You() {
       </section>
 
       <section>
-        <h2>Login and data</h2>
-        <p>{user.email}</p>
+        <h2>Password</h2>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -142,34 +175,47 @@ export default function You() {
           <button>Change password</button>
           {note("password")}
         </form>
+        <p><Link href="/forgot">Forgot your password?</Link></p>
+      </section>
+
+      <section>
+        <h2>Your data</h2>
         <div className="actions">
-          <button onClick={() => attempt("account", download)}>Download my data</button>
-          <button onClick={() => attempt("account", async () => { await logOut(); router.replace("/"); })}>Log out</button>
-          {!deleting && <button className="end" onClick={() => setDeleting(true)}>Delete my account</button>}
+          <button onClick={() => attempt("data", download)}>Download my data</button>
+          <button onClick={() => attempt("data", async () => { await logOut(); router.replace("/"); })}>Log out</button>
         </div>
-        {deleting && (
+        {note("data")}
+      </section>
+
+      <section>
+        <h2>Delete your profile</h2>
+        <p>This deletes your profile, login, conversations and memories. It can’t be undone.</p>
+        {deleting ? (
           <form
             onSubmit={(event) => {
               event.preventDefault();
               const password = String(new FormData(event.currentTarget).get("password"));
-              void attempt("account", async () => {
+              void attempt("delete", async () => {
                 await deleteMe(password);
                 router.replace("/");
               });
             }}
           >
-            <p>This deletes your account, conversations, memories and plans. It can’t be undone.</p>
             <label>
-              Password
-              <input name="password" type="password" autoComplete="current-password" required />
+              Your password, to confirm
+              <input name="password" type="password" autoComplete="current-password" required autoFocus />
             </label>
             <div className="actions">
               <button className="end">Delete everything</button>
-              <button type="button" onClick={() => setDeleting(false)}>Keep my account</button>
+              <button type="button" onClick={() => { setDeleting(false); setMessage(null); }}>Keep my profile</button>
             </div>
           </form>
+        ) : (
+          <div className="actions">
+            <button className="end" onClick={() => { setMessage(null); setDeleting(true); }}>Delete my profile</button>
+          </div>
         )}
-        {note("account")}
+        {note("delete")}
       </section>
     </main>
   );

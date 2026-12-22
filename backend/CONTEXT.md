@@ -2,7 +2,7 @@
 
 **Reads:** `backend/.env` (names in `.env.example`), prompts in `app/prompts/`.
 **Does:** accounts, Today and progress API, and one `Conversation` per WebSocket.
-**Writes:** MongoDB collections `users`, `signups` (sign-ups waiting for their emailed code, 10 minutes), `sessions`, `conversations`, `messages`, `memories`, `days` (personal parts encrypted) and `knowledge` (public passages). The embedding model is kept in `.models/`.
+**Writes:** MongoDB collections `users`, `signups` (sign-ups and password resets waiting for their emailed code, 10 minutes), `sessions`, `conversations`, `messages`, `memories`, `days` (personal parts encrypted) and `knowledge` (public passages). The embedding model is kept in `.models/`.
 
 ## One turn
 
@@ -19,13 +19,15 @@ The order is fixed: risk first, then everything else. A message that points to d
 - **Cleaning** (`guard.clean`): hidden and control characters, endless repeats and anything past 4,000 characters are removed, for speech, typing, profile and topic.
 - **Labels:** `safety_policy.md` returns `input` beside `risk`: `attack`, `misuse`, `noise` or `ok`. If the model gives no answer, `guard.rule` decides from whole phrases. When a rule is only suspicious, no reply is drafted until the check is back.
 - **attack:** a fixed line is spoken, so no model answers it. The message is marked `flag` and `guard.for_model` keeps its text out of later requests, notes and memories. The person still sees it in their history.
-- **misuse:** the reply is rewritten with `misuse.md`. **noise:** a fixed "I didn't catch that".
+- **misuse:** the reply is rewritten with `misuse.md`, and the message stays out of notes and memories. **noise:** a fixed "I didn't catch that".
 - **Recited instructions:** `guard.Leak` stops a reply that repeats eight words in a row from `persona.md` or `safety_policy.md`.
 - **Limits** (`config.py`): turns and starts for each person, one conversation at a time, 10 quiet minutes, 2 hours in all, 120 messages a minute, sound no faster than speech, 128 KB a message (`--ws-max-size` in `start.sh` and `render.yaml`). Counts are in memory, so a restart clears them.
 
 ## Signing up
 
 `POST /api/signup` emails a 6-digit code and returns a ticket. `POST /api/signup/verify` with both makes the account. The ticket ties a code to the browser that asked, allows 5 tries and works once. For an address that already has an account, the answer looks the same and the email says so.
+
+**Forgotten password:** `POST /api/password/forgot` and `/api/password/reset` work the same way. A reset logs out every device. Saved conversations stay readable, because their key doesn't depend on the password.
 
 ## Memory
 

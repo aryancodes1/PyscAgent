@@ -40,6 +40,7 @@ export default function LogIn() {
         {problem && <p className="notice" role="alert">{problem}</p>}
         <button className="primary" disabled={busy}>{busy ? "Logging in…" : "Log in"}</button>
       </form>
+      <p><Link href="/forgot">Forgot your password?</Link></p>
       <p>New here? <Link href="/signup">Create an account</Link></p>
     </main>
   );

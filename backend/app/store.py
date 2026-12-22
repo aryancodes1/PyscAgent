@@ -102,22 +102,24 @@ class Store:
         })
         return user
 
-    async def start_signup(self, data: dict) -> tuple[str, str]:
-        """Holds a sign-up until its emailed code comes back. Returns a ticket for this browser, and the code."""
+    async def start_code(self, purpose: str, data: dict) -> tuple[str, str]:
+        """Holds a sign-up or password reset until its emailed code comes back.
+        Returns a ticket for this browser, and the code."""
         await self.ensure_indexes()
         ticket, code = secrets.token_urlsafe(32), f"{secrets.randbelow(10**6):06}"
         signup_id = _hash(ticket)
         key, locked = self.vault.new_key(signup_id)
         await self.db.signups.insert_one({
-            "_id": signup_id, "key": locked, "data": lock(key, {**data, "code": code}, f"signup:{signup_id}"),
+            "_id": signup_id, "purpose": purpose, "key": locked, "data": lock(key, {**data, "code": code}, f"signup:{signup_id}"),
             "tries": 0, "expires_at": now() + timedelta(minutes=CODE_MINUTES)})
         return ticket, code
 
-    async def finish_signup(self, ticket: str, code: str) -> dict | None:
+    async def finish_code(self, purpose: str, ticket: str, code: str) -> dict | None:
         """The held data if the code is right. Each ticket allows a few tries and works once."""
         signup_id = _hash(ticket)
         doc = await self.db.signups.find_one_and_update(
-            {"_id": signup_id, "tries": {"$lt": CODE_TRIES}, "expires_at": {"$gt": now()}}, {"$inc": {"tries": 1}})
+            {"_id": signup_id, "purpose": purpose, "tries": {"$lt": CODE_TRIES}, "expires_at": {"$gt": now()}},
+            {"$inc": {"tries": 1}})
         if not doc:
             return None
         data = open_(self.vault.unlock(doc["key"], signup_id), doc["data"], f"signup:{signup_id}")
@@ -170,6 +172,9 @@ class Store:
 
     async def end_session(self, token: str) -> None:
         await self.db.sessions.delete_one({"token_hash": _hash(token)})
+
+    async def end_all_sessions(self, user_id: ObjectId) -> None:
+        await self.db.sessions.delete_many({"user_id": user_id})
 
     async def end_other_sessions(self, user: User, token: str) -> None:
         await self.db.sessions.delete_many({"user_id": user.id, "token_hash": {"$ne": _hash(token)}})

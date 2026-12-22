@@ -94,6 +94,11 @@ export const getTicket = () => call<{ ticket: string }>("/api/talk", "POST");
 export const getMe = () => call<User>("/api/me");
 export const updateMe = (fields: Partial<User>) => call<User>("/api/me", "PATCH", fields);
 export const logIn = (email: string, password: string) => call<void>("/api/login", "POST", { email, password });
+/** Asks for a code by email that allows a new password. */
+export const forgotPassword = (email: string) =>
+  call<{ ticket: string; emailed: boolean }>("/api/password/forgot", "POST", { email });
+export const resetPassword = (ticket: string, code: string, next: string) =>
+  call<void>("/api/password/reset", "POST", { ticket, code, new: next });
 export const logOut = () => call<void>("/api/logout", "POST");
 export const changePassword = (current: string, next: string) =>
   call<void>("/api/me/password", "POST", { current, new: next });

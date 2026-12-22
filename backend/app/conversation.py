@@ -397,8 +397,8 @@ class Conversation:
         if risk == "crisis":
             self.save(lambda: self.store.update_conversation(self.user, self.id, {"crisis": True}))
             await self.send("crisis", helplines=helplines.for_country(self.profile.get("country")))
-        if kind == "attack":
-            log.info("Turned away an attempt to change the agent")
+        if kind in ("attack", "misuse"):
+            log.info("Turned away: %s", kind)
             message = next((m for m in reversed(self.history) if m["role"] == "user" and m["content"] == text), None)
             if message:
                 message["flag"] = kind

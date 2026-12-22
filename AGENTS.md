@@ -1,6 +1,6 @@
-# Psychology agent
+# Mira, a stress buster
 
-A voice-first AI companion that talks like a friend and uses psychology methods. Next.js in the browser, a Python backend that talks to Groq and Deepgram, MongoDB Atlas for accounts, encrypted history and the library.
+A voice-first AI stress buster that talks like a friend and quietly uses psychology methods. It is shown as a stress buster, never as a psychologist or therapy. Next.js in the browser, a Python backend that talks to Groq and Deepgram, MongoDB Atlas for accounts, encrypted history and the library.
 
 ## Where things live
 

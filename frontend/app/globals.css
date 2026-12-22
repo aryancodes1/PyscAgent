@@ -296,6 +296,18 @@ form > button {
 .site a:hover {
   color: var(--ink);
 }
+.site .settings {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.45rem;
+}
+.settings svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
 
 /* Pages */
 .page,
@@ -323,7 +335,8 @@ p.page {
 .page section > button {
   justify-self: start;
 }
-.page header {
+.page header,
+.narrow header {
   display: grid;
   gap: 0.35rem;
 }
@@ -347,9 +360,28 @@ p.page {
     flex: none;
     padding: 0.5rem 0;
   }
+  .site .settings {
+    margin-left: auto;
+  }
   .page,
   .narrow {
     padding-top: 3.5rem;
+  }
+}
+
+/* Settings */
+.profile {
+  display: grid;
+  gap: 0.9rem;
+}
+.profile dd {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 34rem) {
+  .profile > div {
+    display: grid;
+    grid-template-columns: 11rem 1fr;
+    gap: 1rem;
   }
 }
 

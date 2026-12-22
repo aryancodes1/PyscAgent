@@ -118,7 +118,7 @@ export default function SignUp() {
         <label>
           Password
           <input name="password" type="password" autoComplete="new-password" minLength={10} maxLength={200} required />
-          <small>At least 10 characters. It can’t be recovered yet, so save it somewhere safe.</small>
+          <small>At least 10 characters.</small>
         </label>
         <label>
           Password again
@@ -139,7 +139,7 @@ export default function SignUp() {
         <label className="check">
           <input type="checkbox" name="ai" required />
           <span>
-            I understand Mira is an AI, not a professional
+            I understand Mira is an AI stress buster, not a psychologist or doctor
             <small>What you say is sent to Groq to write replies and to Deepgram to handle speech.</small>
           </span>
         </label>

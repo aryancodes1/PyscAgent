@@ -69,9 +69,10 @@ def ago(then: datetime, today: datetime) -> str:
 
 
 def transcript(messages: list[dict], tz: ZoneInfo) -> str:
+    """For notes and memories, so requests that had nothing to do with the person are left out."""
     return "\n".join(
         f"[{m['at'].astimezone(tz):%d %b %H:%M}] {'Person' if m['role'] == 'user' else 'Companion'}: {for_model(m)}"
-        for m in messages)
+        for m in messages if m.get("flag") != "misuse")
 
 
 class Memory:
@@ -158,7 +159,7 @@ class Memory:
     async def reflect(self, user: User, conversation: dict, tz: ZoneInfo) -> None:
         """Turns a finished conversation into a title, a summary and lasting memories."""
         messages = await self.store.messages(user, conversation["id"], conversation["compacted"])
-        if sum(m["role"] == "user" for m in messages) < 2 and not conversation["compacted"]:
+        if sum(m["role"] == "user" and not m.get("flag") for m in messages) < 2 and not conversation["compacted"]:
             await self.store.update_conversation(user, conversation["id"], reflected=True)
             return
         memories = await self.store.memories(user)

@@ -15,6 +15,18 @@ export function useSession() {
   return session;
 }
 
+function Gear() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="6.4" />
+      <circle cx="12" cy="12" r="2.4" />
+      {[0, 45, 90, 135, 180, 225, 270, 315].map((turn) => (
+        <path key={turn} d="M12 5.6V2.6" transform={`rotate(${turn} 12 12)`} />
+      ))}
+    </svg>
+  );
+}
+
 /** Lets logged-in people through and sends everyone else to the login page. */
 export function SessionGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -46,18 +58,19 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
     if (!allowed) router.replace(HOME);
   }, [allowed, router]);
 
-  // The account page is for managing things, so it sits after the pages people use daily.
-  const menu = [...PAGES.filter((page) => page.shown), { href: "/you", name: "Account" }];
-
   return (
     <>
       <a className="skip" href="#content">Skip to content</a>
       <nav className="site" aria-label="Main">
-        {menu.map(({ href, name }) => (
+        {PAGES.filter((page) => page.shown).map(({ href, name }) => (
           <Link key={href} href={href} aria-current={path.startsWith(href) ? "page" : undefined}>
             {name}
           </Link>
         ))}
+        <Link className="settings" href="/settings" aria-current={path.startsWith("/settings") ? "page" : undefined}>
+          <Gear />
+          Settings
+        </Link>
       </nav>
       <div id="content">
         {user && health && allowed ? (

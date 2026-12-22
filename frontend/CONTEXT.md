@@ -5,13 +5,13 @@
 
 | File | Job |
 |---|---|
-| `app/page.tsx`, `app/signup/`, `app/login/` | welcome, consent, accounts |
+| `app/page.tsx`, `app/signup/`, `app/login/`, `app/forgot/` | welcome, consent, accounts |
 | `app/(app)/layout.tsx` | navigation; sends people who are not logged in to login |
 | `lib/pages.ts` | which pages are shown, and the first page after login |
 | `app/(app)/today/` | check-in and the day's steps |
 | `app/(app)/talk/` with `components/Session.tsx` | the conversation |
 | `app/(app)/progress/` | mood chart, steps done, past conversations |
-| `app/(app)/you/` | profile, memories, password, download, delete |
+| `app/(app)/settings/` | profile, memories, password, download, delete; the gear in the menu |
 | `lib/talk.ts` | one conversation: socket, microphone, state |
 | `lib/player.ts` | gapless playback, lowering, stopping, how much was heard |
 | `lib/thread.ts` | the shape of the threads and mood knots |

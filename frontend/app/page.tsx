@@ -20,10 +20,10 @@ export default function Welcome() {
   return (
     <main className="welcome">
       <Threads tangle={0.14} from={1} />
-      <h1>Talk until it untangles.</h1>
+      <h1>Talk the stress out.</h1>
       <p className="lead">
-        Mira is an AI you speak with out loud. It knows the methods therapists use and remembers what matters to
-        you.
+        Mira is your stress buster: an AI you speak with out loud. Vent, laugh, take a breath together, and get up a
+        little lighter.
       </p>
       <div className="actions">
         <Link className="button primary" href="/signup">Create an account</Link>
@@ -32,7 +32,7 @@ export default function Welcome() {
       <dl>
         <div>
           <dt>What it isn’t</dt>
-          <dd>A therapist, a doctor, or help in an emergency. It will point you to people who are.</dd>
+          <dd>A psychologist, a doctor, or help in an emergency. It will point you to people who are.</dd>
         </div>
         <div>
           <dt>What it keeps</dt>

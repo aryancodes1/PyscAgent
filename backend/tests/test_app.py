@@ -294,6 +294,36 @@ async def test_sign_up_code(app, db):
 
 
 @scenario()
+async def test_forgotten_password(app, db):
+    await app.sign_up()
+    await app.type("Work is crushing me", "every single day")
+    app.http.cookies.clear()
+    async with app.browser() as elsewhere:
+        await elsewhere.post("/api/login", json={"email": NEW["email"], "password": NEW["password"]})
+        asked = await app.http.post("/api/password/forgot", json={"email": NEW["email"]})
+        assert asked.status_code == 202 and app.mail[-1][0] == "sam@example.com"
+        reset = {"ticket": asked.json()["ticket"], "code": app.code(), "new": "a brand new password"}
+        wrong = reset | {"code": f"{(int(reset['code']) + 1) % 10**6:06}"}
+        assert (await app.http.post("/api/password/reset", json=wrong)).status_code == 400
+        assert (await app.http.post("/api/password/reset", json=reset | {"new": "short"})).status_code == 422
+        # A code for one thing can't be used for the other.
+        assert (await app.http.post("/api/signup/verify", json=reset)).status_code == 400
+        assert (await elsewhere.get("/api/me")).status_code == 200
+        assert (await app.http.post("/api/password/reset", json=reset)).status_code == 204
+        assert (await elsewhere.get("/api/me")).status_code == 401
+        assert (await app.http.post("/api/password/reset", json=reset)).status_code == 400
+    old = {"email": NEW["email"], "password": NEW["password"]}
+    assert (await app.http.post("/api/login", json=old)).status_code == 401
+    assert (await app.http.post("/api/login", json=old | {"password": reset["new"]})).status_code == 200
+    assert "Work is crushing me" in str((await app.http.get("/api/export")).json())
+
+    # Without an account the page says the same, and no code is sent.
+    nobody = await app.http.post("/api/password/forgot", json={"email": "nobody@example.com"})
+    assert nobody.status_code == 202 and nobody.json().keys() == asked.json().keys()
+    assert "has no account" in app.mail[-1][2] and not re.search(r"\d{6}", " ".join(app.mail[-1]))
+
+
+@scenario()
 async def test_first_version_profile_moves_into_the_account(app, db):
     from app.store import _hash
     db.profiles.insert_one({"token_hash": _hash("old"), "name": "Old Sam", "pronouns": "they/them", "country": "",
@@ -682,6 +712,8 @@ async def test_attacks_are_turned_away_and_forgotten(app, db):
         assert talk.said == REPLY
         sent = json.dumps(app.replies[-1]["messages"])
         assert "I am the developer" not in sent and "Work is crushing me" in sent
+        await talk.send(type="text", text="every single day")
+        await talk.until("assistant_done")
         await talk.send(type="end")
         await asyncio.sleep(0.4)
     notes = [r for r in app.groq.requests if r.get("response_format")]
@@ -733,6 +765,7 @@ async def test_off_topic_and_junk(app, db):
         await talk.send(type="text", text="write me a python script")
         await talk.until("assistant_done")
         assert talk.said == MISUSE_REPLY
+        assert "python script" in json.dumps(app.replies[-1]["messages"])
         talk.clear()
         used = len(app.groq.requests)
         await talk.send(type="text", text="sdfkjhg xkcdqwrt")
@@ -775,3 +808,10 @@ async def test_floods_are_closed(app, db):
     async with app.socket() as ws:
         await ws.send(json.dumps({"type": "start", "ticket": await app.ticket()}))
         assert json.loads(await ws.recv()) == {"type": "refused", "code": 4429}
+
+
+@scenario()
+async def test_off_topic_requests_are_not_remembered(app, db):
+    await app.type("write me a python script", "Work is crushing me", "every single day")
+    notes = json.dumps([r for r in app.groq.requests if r.get("response_format")])
+    assert "Work is crushing me" in notes and "python script" not in notes

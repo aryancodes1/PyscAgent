@@ -119,7 +119,7 @@ export default function ProgressPage() {
         ) : user.remember ? (
           <p>Nothing here yet. <Link href="/talk">Start a conversation</Link></p>
         ) : (
-          <p>Saving is switched off. You can turn it on under <Link href="/you">Account</Link>.</p>
+          <p>Saving is switched off. You can turn it on under <Link href="/settings">Settings</Link>.</p>
         )}
         {more && <button onClick={loadMore}>Show older</button>}
       </section>

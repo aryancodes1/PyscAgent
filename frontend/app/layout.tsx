@@ -6,8 +6,8 @@ const text = Atkinson_Hyperlegible_Next({ subsets: ["latin"], variable: "--text"
 const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--display" });
 
 export const metadata: Metadata = {
-  title: "Mira",
-  description: "Talk things through out loud with an AI that knows psychology.",
+  title: "Mira, your stress buster",
+  description: "A stress buster you can talk to out loud, any time, to let it out and feel lighter.",
 };
 
 export const viewport: Viewport = {

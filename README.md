@@ -1,8 +1,8 @@
 # Mira
 
-An AI companion you talk to out loud. Mira listens, answers in a natural voice, uses methods from psychology such as CBT, and remembers what matters to you between conversations.
+A stress buster you talk to out loud. Mira is an AI that listens, answers in a natural voice, helps you feel lighter, and remembers what matters to you between conversations. Behind the scenes it draws on methods from psychology such as CBT.
 
-Mira is an AI, not a therapist or a doctor, and not for emergencies. When someone seems at risk, it shows helplines for their country.
+Mira is an AI, not a psychologist, a therapist or a doctor, and not for emergencies. When someone seems at risk, it shows helplines for their country.
 
 ## What it does
 
@@ -75,7 +75,6 @@ All settings are listed in [backend/.env.example](backend/.env.example).
 - **Groq.** The limits measured in December 2026 were 100 requests a day and 8,000 tokens a minute for each model. A turn uses one reply request and one risk check, on separate models. Your own limits are at [console.groq.com/settings/limits](https://console.groq.com/settings/limits).
 - **Long conversations.** Older messages are summarised when a conversation reaches `CONTEXT_LIMIT` (100,000 tokens). While the account allows fewer tokens a minute than that, it happens at about half the per-minute limit instead. The full text stays in MongoDB either way.
 - **Guardrails.** Mira turns away attempts to change its rules, off-topic jobs and junk, and limits how much one person can send (`TURNS_A_DAY` and others in `backend/.env.example`). No filter catches every trick, so the model is never given keys, tools or other people's data.
-- **Passwords can't be recovered** yet, so people should save theirs.
 - **Library licences.** The NIMH texts are public domain. The SAMHSA workbook may not be sold, and the VA guides carry no licence statement, so check both before any commercial use.
 - **Before inviting other people,** have a mental health professional review the prompts and crisis behaviour, recheck the helplines, and look up the privacy rules for health data where you operate.
 

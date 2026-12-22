@@ -60,6 +60,14 @@ class Verify(BaseModel):
     code: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^\d{6}$")]
 
 
+class Forgot(BaseModel):
+    email: Email
+
+
+class Reset(Verify):
+    new: Password
+
+
 class LogIn(BaseModel):
     email: Email
     password: Annotated[str, Field(max_length=200)]
@@ -129,13 +137,13 @@ async def sign_up(body: SignUp, request: Request, store: StoreDep):
         raise HTTPException(422, "Both confirmations are needed to begin.")
     _check_sends(request.client.host if request.client else "", SENDS_PER_IP)
     _check_sends(body.email, SENDS_PER_EMAIL)
-    ticket, code = await store.start_signup({
+    ticket, code = await store.start_code("signup", {
         "email": body.email,
         "password": await asyncio.to_thread(hasher.hash, body.password),
         "profile": ProfileIn(name=body.name, country=body.country, remember=body.remember).model_dump(),
         "old_token": body.old_token,
     })
-    mailer, agent = request.app.state.mailer, request.app.state.settings.agent_name
+    agent = request.app.state.settings.agent_name
     # The answer is the same either way, so the form can't be used to find out who has an account.
     if await store.find_login(body.email):
         subject = f"You already have a {agent} account"
@@ -145,18 +153,24 @@ async def sign_up(body: SignUp, request: Request, store: StoreDep):
         subject = f"{code} is your {agent} code"
         text = (f"Your code is {code}\n\nEnter it on the sign-up page within {CODE_MINUTES} minutes. "
                 "If you didn't ask for it, ignore this email and don't share the code.")
+    return {"ticket": ticket, "emailed": await _email(request, body.email, subject, text)}
+
+
+async def _email(request: Request, to: str, subject: str, text: str) -> bool:
+    """False if no email account is set up, so the message was only printed."""
+    mailer = request.app.state.mailer
     try:
-        await mailer.send(body.email, subject, text)
+        await mailer.send(to, subject, text)
     except MailError as e:
         log.error("Could not send email: %s", e)
-        _sends[body.email].pop()
+        _sends[to].pop()
         raise HTTPException(502, "The code couldn't be sent. Check the email address, or try again later.") from None
-    return {"ticket": ticket, "emailed": mailer.ready}
+    return mailer.ready
 
 
 @router.post("/signup/verify", status_code=201)
 async def verify(body: Verify, request: Request, response: Response, store: StoreDep):
-    data = await store.finish_signup(body.ticket, body.code)
+    data = await store.finish_code("signup", body.ticket, body.code)
     if not data:
         raise HTTPException(400, "That code is wrong or too old. Check it, or ask for a new one.")
     try:
@@ -185,6 +199,36 @@ async def log_in(body: LogIn, request: Request, response: Response, store: Store
     if hasher.check_needs_rehash(found[1]):
         await store.set_password(found[0], await asyncio.to_thread(hasher.hash, body.password))
     await _log_in(request, response, store, found[0])
+
+
+@router.post("/password/forgot", status_code=202)
+async def forgot_password(body: Forgot, request: Request, store: StoreDep):
+    """Emails a code that allows a new password. Nothing changes until it comes back."""
+    _check_sends(request.client.host if request.client else "", SENDS_PER_IP)
+    _check_sends(body.email, SENDS_PER_EMAIL)
+    ticket, code = await store.start_code("reset", {"email": body.email})
+    agent = request.app.state.settings.agent_name
+    # As with signing up, only the email says whether there is an account.
+    if await store.find_login(body.email):
+        subject = f"{code} is your {agent} code for a new password"
+        text = (f"Your code is {code}\n\nEnter it within {CODE_MINUTES} minutes to choose a new password. "
+                "If you didn't ask for it, ignore this email and don't share the code. Your password stays the same.")
+    else:
+        subject = f"There is no {agent} account with this address"
+        text = ("Someone, probably you, asked for a new password with this email address, but it has no account. "
+                "Try another address, or create an account. If it wasn't you, ignore this email.")
+    return {"ticket": ticket, "emailed": await _email(request, body.email, subject, text)}
+
+
+@router.post("/password/reset", status_code=204)
+async def reset_password(body: Reset, store: StoreDep):
+    data = await store.finish_code("reset", body.ticket, body.code)
+    found = data and await store.find_login(data["email"])
+    if not found:
+        raise HTTPException(400, "That code is wrong or too old. Check it, or ask for a new one.")
+    await store.set_password(found[0], await asyncio.to_thread(hasher.hash, body.new))
+    await store.end_all_sessions(found[0])  # whoever else was logged in is out now
+    _failures.pop(data["email"], None)
 
 
 @router.post("/logout", status_code=204)
