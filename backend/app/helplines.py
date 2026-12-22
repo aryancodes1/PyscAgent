@@ -42,5 +42,9 @@ def for_country(code: str | None) -> list[dict[str, str]]:
     return [*BY_COUNTRY.get((code or "").upper(), []), DIRECTORY]
 
 
+def emergency(code: str | None) -> str:
+    return next((h["contact"] for h in for_country(code) if h["name"] == "Emergency"), "their local emergency number")
+
+
 def spoken(code: str | None) -> str:
     return "; ".join(f"{h['name']}: {h['contact']} ({h['note']})" for h in for_country(code))

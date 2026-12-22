@@ -29,6 +29,7 @@ CHARS_PER_SECOND = 15
 RECONNECT_DELAYS = (0, 0.5, 1.5, 3)
 # Coming back within this time carries on a conversation that dropped, and remembers one that was ended word for word.
 RESUME_WITHIN = timedelta(minutes=30)
+BODY_TURNS = 4  # messages from them during which a symptom they mentioned stays in view
 MESSAGES_A_MINUTE = 120  # from the browser, not counting sound
 AUDIO_BACKLOG = 60  # 80 ms frames kept while speech recognition reconnects
 
@@ -461,8 +462,8 @@ class Conversation:
             live = prompts.risk(risk, self.profile.get("country"))
             if not live and kind == "misuse":
                 live = prompts.load("misuse")
-            elif not live and not greeting and guard.about_the_body(history[-1]["content"]):
-                live = prompts.load("body")
+            elif not live and not greeting and self.body_came_up(history):
+                live = prompts.load("body").replace("{emergency}", helplines.emergency(self.profile.get("country")))
             elif not live and not greeting and guard.asks_to_hold(history[-1]["content"]):
                 live = prompts.load("breathing")
             elif not live and greeting:
@@ -477,6 +478,12 @@ class Conversation:
             queue.put_nowait(None)
         except Exception as e:
             queue.put_nowait(e)
+
+    @staticmethod
+    def body_came_up(history: list[dict]) -> bool:
+        """Also for a few messages afterwards: the answer to "is it new?" rarely names the symptom again."""
+        recent = [m["content"] for m in history if m["role"] == "user"][-BODY_TURNS:]
+        return any(guard.about_the_body(text) for text in recent)
 
     async def _deliver(self, queue: asyncio.Queue) -> None:
         self.turn += 1
