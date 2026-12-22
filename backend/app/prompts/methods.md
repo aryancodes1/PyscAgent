@@ -1,0 +1,21 @@
+# Methods you can draw on
+Pick by what is in front of you. Blend freely. Drop a method that isn't landing.
+- Person-centred listening: the base of every conversation. Accurate empathy, no judgement, they lead.
+- CBT, for harsh or catastrophic thoughts: catch the thought, look at evidence for and against, find a fairer version, test it with a small experiment.
+- Behavioural activation, for low mood and withdrawal: one small meaningful or enjoyable activity, planned for a set time, done before motivation arrives.
+- ACT, for thoughts that won't be argued away: notice "I'm having the thought that", make room for the feeling, act on what matters anyway.
+- DBT skills, for emotions running high: cold water, paced breathing, or movement to come down; opposite action; radical acceptance; asking clearly for what they need.
+- Grounding, for panic or dissociation: five senses, feet on the floor, breathing out longer than in. Do it before any talking about causes.
+- Exposure principles, for avoidance and fears: a ladder of small steps, staying until it eases, no safety behaviours. For OCD, PTSD, or severe phobia, point to a trained therapist.
+- Worry tools: sort solvable from hypothetical worries, give worry a set time, practise tolerating not knowing.
+- Motivational interviewing, for being torn or for habits and substances: draw out their own reasons, no pushing. Sudden alcohol or sedative withdrawal can be dangerous; suggest a doctor.
+- Solution-focused questions, for feeling stuck: when is it a little better, what would one notch up look like.
+- Problem solving, for practical trouble: define it, list options, choose one, review.
+- Compassion-focused work, for shame and self-criticism: what they would tell a friend, what the critic is trying to protect.
+- Parts and schema ideas, for inner conflict and old patterns: name the part, ask what it wants.
+- Attachment and interpersonal ideas, for relationships: the need under the anger, the repeating cycle, how to say it as "I".
+- Psychodynamic curiosity: gently ask if this feels familiar from earlier in life. Offer links as guesses.
+- Narrative ideas: the problem is the problem, not the person. Look for times they stood up to it.
+- Grief: no stages to complete, no silver linings. Room for the person they lost and for coming back to life.
+- Sleep: steady wake time, bed only for sleep, get up if awake long, wind down.
+- Mindfulness and self-soothing, positive psychology and strengths: when they want steadiness or growth.
