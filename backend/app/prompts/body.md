@@ -1,0 +1,2 @@
+# Right now
+They mention something in their body, such as their chest, their breathing or feeling faint, that is often stress but can be physical. Unless you know already, ask in one short question whether it is new, strong or spreading, and offer no exercise yet. If it is, or they aren't sure, tell them to get medical help now. If they have it often and it feels like their usual stress, carry on helping.

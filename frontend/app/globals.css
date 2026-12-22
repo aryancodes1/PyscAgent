@@ -602,6 +602,9 @@ dt {
   .site:has(~ #content .talk[data-live="true"]) {
     display: none;
   }
+  .talk[data-live="false"] .caption {
+    overflow: visible;
+  }
   .talk[data-live="true"] {
     height: 100dvh;
     padding: 0.75rem 0 calc(0.75rem + env(safe-area-inset-bottom));
@@ -640,6 +643,11 @@ dt {
   }
   .controls button:last-child:nth-child(odd) {
     grid-column: 1 / -1;
+  }
+}
+@media (max-width: 22rem) {
+  .site a {
+    font-size: 1rem;
   }
 }
 @media (max-width: 47.99rem) and (max-height: 40rem) {

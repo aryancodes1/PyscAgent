@@ -126,6 +126,19 @@ _PIECE = re.compile(r"[^,;:.!?…—\n]*(?:[,;:.!?…—\n]+[\"”’)]*|$)")
 _SENTENCE_END = re.compile(r"[.!?…\n]+[\"”’)]*(?=\s)")
 
 
+# Often stress, sometimes a heart or lung problem. A rule in persona.md made the model ask everyone about it.
+_BODY = re.compile(
+    r"\bchest\b[^.!?]{0,40}\b(?:tight\w*|pain\w*|hurt\w*|heavy|pressure|squeez\w*|burn\w*|stabb\w*)"
+    r"|\b(?:tight\w*|pain\w*|hurt\w*|heav\w*|pressure|squeez\w*|burn\w*|stabb\w*)\b[^.!?]{0,25}\bchest\b"
+    r"|\b(?:can['’]?t|cannot|can not|hard to|struggling to|trouble|difficulty)\s+(?:breathe|breathing|catch my breath)"
+    r"|\bshort(?:ness)? of breath\b|\b(?:feel\w*|going to|gonna|about to|almost|nearly)\s+(?:like\s+)?(?:i['’]?m\s+)?(?:faint|pass(?:ing)? out)"
+    r"|\bfainted\b|\bpassed out\b", re.IGNORECASE)
+
+
+def about_the_body(text: str) -> bool:
+    return bool(_BODY.search(text))
+
+
 def asks_to_hold(text: str) -> bool:
     return bool(_ASKS_TO_HOLD.search(text))
 

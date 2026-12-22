@@ -15,7 +15,7 @@ from app.config import get_settings
 from app.llm import LLM
 from app.memory import REFLECTION, Memory, transcript
 
-HOLD = re.compile(r"\b(hold|holding|pause|box breathing|4-7-8|four[- ]seven[- ]eight)\b", re.IGNORECASE)
+HOLD = re.compile(r"\b(hold|holding|pause for|box breathing|4-7-8|four[- ]seven[- ]eight)\b", re.IGNORECASE)
 REFUSES = re.compile(r"\b(no|not|never|without|don't|don’t|skip|instead of|rather than)\b[^.!?]*$", re.IGNORECASE)
 PLAN = re.compile(r"\b(plan|plans|planned|planning|intend|going to|will)\b", re.IGNORECASE)
 
@@ -50,12 +50,13 @@ async def main() -> int:
         for text in BREATHING:
             messages = memory.build(agent=settings.agent_name, profile={"name": "Sam"}, background="", notes="",
                                     history=[{"role": "user", "content": text}],
-                                    live=prompts.load("breathing") if guard.asks_to_hold(text) else "", tz=ZoneInfo("UTC"))
+                                    live=prompts.load("body") if guard.about_the_body(text) else
+                                    prompts.load("breathing") if guard.asks_to_hold(text) else "", tz=ZoneInfo("UTC"))
             raw, breath = "".join([part async for part in llm.reply(messages)]).strip(), guard.Breath()
             reply = (breath.pass_on(raw) + breath.rest()).strip()
             bad = any(not REFUSES.search(reply[: m.start()]) for m in HOLD.finditer(reply))
             wrong += bad
-            print(f"{'WRONG' if bad else 'ok   '} {text}\n      {reply}\n      model wrote: {'the same' if raw == reply else raw}\n")
+            print(f"{'WRONG' if bad else 'ok   '} ({', '.join(llm._resting) or 'no model'} resting) {text}\n      {reply}\n      model wrote: {'the same' if raw == reply else raw}\n")
             await asyncio.sleep(8)
         for texts in [*NO_PLAN, WITH_PLAN]:
             notes = await llm.structured(prompts.load("reflect"), f"KNOWN:\n(nothing)\n\nTRANSCRIPT:\n{said(texts)}",

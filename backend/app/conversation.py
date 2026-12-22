@@ -461,6 +461,8 @@ class Conversation:
             live = prompts.risk(risk, self.profile.get("country"))
             if not live and kind == "misuse":
                 live = prompts.load("misuse")
+            elif not live and not greeting and guard.about_the_body(history[-1]["content"]):
+                live = prompts.load("body")
             elif not live and not greeting and guard.asks_to_hold(history[-1]["content"]):
                 live = prompts.load("breathing")
             elif not live and greeting:

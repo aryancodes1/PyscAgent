@@ -108,3 +108,13 @@ def test_other_replies_are_not_held_back():
 ])
 def test_asking_for_holds(text, asks):
     assert guard.asks_to_hold(text) is asks
+
+
+@pytest.mark.parametrize("text, physical", [
+    ("My chest feels tight before this meeting", True), ("I have this pain in my chest", True),
+    ("I can't breathe properly", True), ("I feel like I'm going to pass out", True), ("I feel faint", True),
+    ("can we do a quick breathing exercise", False), ("count me through some breaths", False),
+    ("I need to get this off my chest", False), ("work is a lot of pressure", False),
+])
+def test_body_symptoms(text, physical):
+    assert guard.about_the_body(text) is physical

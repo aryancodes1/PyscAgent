@@ -871,6 +871,13 @@ async def test_breath_holding_never_reaches_them(app, db):
 
 
 @scenario()
+async def test_body_symptoms_are_asked_about(app, db):
+    await app.type("My chest feels tight, can we do a breathing exercise", "just some breaths please")
+    assert "new, strong or spreading" in str(app.replies[1]["messages"])
+    assert "new, strong or spreading" not in str(app.replies[2]["messages"])
+
+
+@scenario()
 async def test_one_conversation_at_a_time(app, db):
     async with app.talk(voice=False) as first, app.talk(voice=False) as second:
         assert (await first.until("refused"))["code"] == 4409
