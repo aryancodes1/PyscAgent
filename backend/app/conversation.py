@@ -27,7 +27,7 @@ log = logging.getLogger(__name__)
 # Rough speaking speed, used to work out how much of a reply was heard.
 CHARS_PER_SECOND = 15
 RECONNECT_DELAYS = (0, 0.5, 1.5, 3)
-# Coming back within this time carries on the same conversation.
+# Coming back within this time carries on a conversation that dropped, and remembers one that was ended word for word.
 RESUME_WITHIN = timedelta(minutes=30)
 MESSAGES_A_MINUTE = 120  # from the browser, not counting sound
 AUDIO_BACKLOG = 60  # 80 ms frames kept while speech recognition reconnects
@@ -153,6 +153,8 @@ class Conversation:
             self.playing = False
         elif kind == "heard":
             self.trim(message.get("turn"), message.get("ms"))
+        elif kind == "end" and (self.id or self.saves):
+            self.save(lambda: self.store.update_conversation(self.user, self.id, ended=True))
         return kind != "end"
 
     async def send(self, kind: str, **data) -> None:
@@ -174,23 +176,29 @@ class Conversation:
     # ---- memory ----------------------------------------------------------
 
     async def prepare(self) -> None:
-        """Load what is known about this person, and pick up a conversation they just left."""
+        """Load what is known about this person. A conversation that dropped is picked up again;
+        after End, a new one starts."""
         if not self.saving:
             return
         try:
-            self.known = await self.memory.background(self.user, self.tz)
-            last = next(iter(await self.store.conversations(self.user, limit=1)), None)
-            if last and not self.topic and now() - last["updated_at"] < RESUME_WITHIN:
+            recent = [c for c in await self.store.conversations(self.user, limit=5)
+                      if now() - c["updated_at"] < RESUME_WITHIN]
+            last = recent[0] if recent else None
+            carry_on = last and not last["ended"] and not self.topic
+            self.known = await self.memory.background(self.user, self.tz, just_ended=None if carry_on else last)
+            # Starting afresh right after a crisis doesn't mean the danger has passed.
+            if any(c.get("crisis") for c in recent):
+                self.risk = "crisis"
+            if carry_on:
                 self.id, self.notes = last["id"], last.get("notes", "")
                 messages = await self.store.messages(self.user, self.id)
                 self.history = [{**m, "saved": True} for m in messages if m["seq"] >= last["compacted"]]
                 self.seq = messages[-1]["seq"] + 1 if messages else 0
-                self.risk = "crisis" if last.get("crisis") else "none"
                 self.opening = "returning"
                 await self.send("history", lines=[
                     {"role": m["role"], "text": m["content"], "at": utc(m["at"])} for m in messages[-60:]])
-                if self.risk == "crisis":
-                    await self.send("crisis", helplines=helplines.for_country(self.profile.get("country")))
+            if self.risk == "crisis":
+                await self.send("crisis", helplines=helplines.for_country(self.profile.get("country")))
         except Exception:
             log.exception("Could not load earlier conversations")
         self.spawn(self.memory.catch_up(self.user, self.tz, skip=self.id))

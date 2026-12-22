@@ -10,7 +10,7 @@
 | `lib/pages.ts` | which pages are shown, and the first page after login |
 | `app/(app)/today/` | check-in and the day's steps |
 | `app/(app)/talk/` with `components/Session.tsx` | the conversation |
-| `app/(app)/progress/` | mood chart, steps done, past conversations |
+| `app/(app)/mood/` | overall mood, chart, day by day, past conversations |
 | `app/(app)/settings/` | profile, memories, password, download, delete; the gear in the menu |
 | `lib/talk.ts` | one conversation: socket, microphone, state |
 | `lib/player.ts` | gapless playback, lowering, stopping, how much was heard |

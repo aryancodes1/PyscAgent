@@ -2,7 +2,7 @@
 export const PAGES = [
   { href: "/today", name: "Today", shown: false },
   { href: "/talk", name: "Talk", shown: true },
-  { href: "/progress", name: "Progress", shown: false },
+  { href: "/mood", name: "Mood", shown: true },
 ];
 
 /** Where people land after logging in. */

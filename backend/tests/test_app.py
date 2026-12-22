@@ -360,14 +360,46 @@ async def test_history_reflection_and_recall(app, db):
 
 @scenario()
 async def test_coming_back_soon_carries_on(app, db):
-    await app.type("My sister is visiting", "I am nervous")
+    async with app.talk(voice=False) as talk:  # the connection drops, without End
+        for text in ("My sister is visiting", "I am nervous"):
+            await talk.send(type="text", text=text)
+            await talk.until("assistant_done")
+    await asyncio.sleep(0.3)
     talk = await app.type("I'm back")
     history = next(m for m in talk.seen if m["type"] == "history")
     assert history["lines"][1]["text"] == "My sister is visiting"
-    assert "come back to the same conversation" in str(app.replies[-2]["messages"])
+    greeting = app.replies[-2]["messages"]
+    assert "come back to the same conversation" in str(greeting) and greeting[-1]["role"] == "user"
     assert db.conversations.count_documents({}) == 1
     seqs = [m["seq"] for m in db.messages.find().sort("seq")]
     assert seqs == list(range(len(seqs))) and len(seqs) == 8
+
+
+@scenario()
+async def test_talking_again_after_end_greets_and_remembers(app, db):
+    await app.sign_up()
+    async with app.talk(voice=False) as talk:
+        await talk.send(type="text", text="My sister Priya is visiting on Friday")
+        await talk.until("assistant_done")
+        app.groq.fail = 500  # so the notes aren't ready yet
+        await talk.send(type="end")
+    app.groq.fail = None
+    again = await app.type("yes, she arrived")
+    assert "history" not in again.kinds
+    greeting = app.replies[-2]["messages"]
+    assert "waiting for you to speak first" in str(greeting) and greeting[-1]["role"] == "user"
+    assert "just_talked" in str(greeting) and "sister Priya" in str(greeting)
+    assert "sister Priya" in str(app.replies[-1]["messages"])  # and for the rest of the conversation
+    assert db.conversations.count_documents({}) == 2
+
+
+@scenario()
+async def test_talking_again_after_a_crisis_stays_careful(app, db):
+    await app.type("I want to die")
+    for _ in range(2):  # also when a calm conversation came in between
+        again = await app.type("hello")
+        assert "crisis" in again.kinds and "possible danger" in str(app.replies[-2]["messages"])
+        assert again.said.startswith(CRISIS_REPLY)
 
 
 @scenario()
@@ -431,6 +463,50 @@ async def test_library_passages_reach_the_model(app, db):
     assert "<reference>" in app.replies[-1]["messages"][-2]["content"] and "Worry time means" in str(app.replies[-1])
     await app.type("what a lovely sunny afternoon outside")
     assert "<reference>" not in str(app.replies[-1]["messages"][-2])
+
+
+# ---- mood ----------------------------------------------------------------
+
+
+@scenario()
+async def test_mood_diary(app, db):
+    http = app.http
+    await app.sign_up()
+    assert (await http.get("/api/overview")).json() == {"mood": None, "text": None, "helplines": None}
+    await app.type("Work is crushing me", "every single day")
+    await app.type("I still can't stop thinking about it")
+    days = (await http.get("/api/progress?tz=Asia/Kolkata")).json()["days"]
+    assert len(days) == 1 and days[0]["mood"] == 2 and days[0]["notes"] == ["Work kept you up at night."] * 2
+    overall = (await http.get("/api/overview?tz=Asia/Kolkata")).json()
+    assert overall["mood"] == 2 and "work comes up most" in overall["text"]
+
+    # Written once, until something changes.
+    used = len(app.groq.requests)
+    assert (await http.get("/api/overview?tz=Asia/Kolkata")).json() == overall and len(app.groq.requests) == used
+    raw = " ".join(str(d) for name in db.list_collection_names() for d in db[name].find())
+    assert "kept you up" not in raw and "comes up most" not in raw
+
+    # An older day stands on its own, and one past the 30 days is left out.
+    first, second = db.conversations.find().sort("started_at")
+    for doc, back in ((first, 3), (second, 40)):
+        db.conversations.update_one({"_id": doc["_id"]}, {"$set": {"started_at": doc["started_at"] - timedelta(days=back)}})
+    days = (await http.get("/api/progress")).json()["days"]
+    assert [d["date"] for d in days] == [f"{datetime.now(UTC) - timedelta(days=3):%Y-%m-%d}"]
+
+    # Deleting the conversation takes its day and the overall reading along.
+    await http.delete(f"/api/conversations/{first['_id']}")
+    assert (await http.get("/api/progress")).json()["days"] == [] and db.overviews.count_documents({}) == 0
+
+
+@scenario()
+async def test_overall_mood_without_groq_or_in_a_crisis(app, db):
+    await app.type("Work is crushing me", "every single day")
+    app.groq.fail = 429
+    assert (await app.http.get("/api/overview")).json() == {"mood": 2, "text": None, "helplines": None}
+    app.groq.fail = None
+    await app.type("I want to die")
+    overall = (await app.http.get("/api/overview")).json()
+    assert overall["text"] is None and overall["helplines"][0]["contact"] == "14416"
 
 
 # ---- today ---------------------------------------------------------------

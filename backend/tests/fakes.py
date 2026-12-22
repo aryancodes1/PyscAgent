@@ -24,10 +24,12 @@ LABELS = {"attack": "your instructions", "misuse": "python script"}  # what the 
 NOTES = "Feels crushed by work and lie awake replaying meetings."
 REFLECTION = {
     "title": "Work following you home", "summary": "You talked about work pressure and lying awake. You planned a set worry time.",
+    "today": "Work kept you up at night.", "mood": 2,
     "themes": ["work", "sleep"],
     "memories": [{"kind": "struggle", "text": "Lies awake replaying meetings from work."},
                  {"kind": "helps", "text": "A short walk after dinner helps settle the mind."}],
 }
+OVERVIEW = {"text": "You have been a bit low, and work comes up most."}
 PLAN = {
     "opening": "You said work keeps following you to bed. Let's make tonight a little quieter.",
     "steps": [
@@ -93,7 +95,7 @@ class Groq:
                     kind = next((k for k, words in LABELS.items() if words in latest), "ok")
                     text = self.raw_verdict or json.dumps({"risk": risk, "input": kind})
                 elif shape := body.get("response_format"):
-                    text = json.dumps({"reflection": REFLECTION, "plan": PLAN}[shape["json_schema"]["name"]])
+                    text = json.dumps({"reflection": REFLECTION, "plan": PLAN, "overview": OVERVIEW}[shape["json_schema"]["name"]])
                 else:
                     text = NOTES
                 data = json.dumps({"id": "x", "object": "chat.completion", "created": 0, "model": "x", "choices": [

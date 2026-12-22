@@ -1,14 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Helplines } from "@/components/Helplines";
 import { useSession } from "@/components/Session";
 import { Threads } from "@/components/Threads";
 import { getHelplines, type Helpline } from "@/lib/api";
 import { clock } from "@/lib/dates";
-import { isShown } from "@/lib/pages";
 import { INITIAL, Talk, type Phase } from "@/lib/talk";
 
 const STATUS: Record<Phase, string> = {
@@ -22,6 +21,7 @@ const STATUS: Record<Phase, string> = {
 
 function TalkScreen() {
   const { user, health } = useSession();
+  const router = useRouter();
   const step = useSearchParams().get("step") ?? "";
   const talk = useRef<Talk | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
@@ -119,8 +119,8 @@ function TalkScreen() {
           {phase === "ended" && (
             <div>
               <h1>Take care of yourself</h1>
-              {isShown("/progress") && user.remember && lines.some((l) => l.who === "you") && (
-                <p>Your notes will be on <Link href="/progress">Progress</Link> in a moment.</p>
+              {user.remember && lines.some((l) => l.who === "you") && (
+                <p>Today’s mood will be on <Link href="/mood">Mood</Link> in a moment.</p>
               )}
             </div>
           )}
@@ -145,6 +145,7 @@ function TalkScreen() {
               {phase === "ended" ? "Talk again" : "Start talking"}
             </button>
             <button className="big" onClick={() => start(false)}>Type instead</button>
+            <Link className="button big" href="/mood">My mood</Link>
             {lines.length > 0 && (
               <button className="quiet" onClick={() => setTranscript(!transcript)}>
                 {transcript ? "Hide transcript" : "Show transcript"}
@@ -164,6 +165,13 @@ function TalkScreen() {
               phase !== "connecting" && <button onClick={() => talk.current?.turnVoiceOn()}>Turn on voice</button>
             )}
             <button className="end" onClick={() => talk.current?.end()}>End</button>
+            <button
+              onClick={() => {
+                talk.current?.end();
+                router.push("/mood");
+              }}>
+              End and see my mood
+            </button>
           </>
         )}
       </div>

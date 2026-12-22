@@ -29,7 +29,7 @@ function Reader() {
   async function remove() {
     try {
       await deleteConversation(id);
-      router.replace("/progress");
+      router.replace("/mood");
     } catch (error) {
       setProblem((error as Error).message);
     }
@@ -38,7 +38,7 @@ function Reader() {
   const started = conversation && new Date(conversation.started_at);
   return (
     <main className="page">
-      <Link href="/progress">Back to Progress</Link>
+      <Link href="/mood">Back to Mood</Link>
       {problem && <p className="notice" role="alert">{problem}</p>}
       {conversation && started && (
         <>

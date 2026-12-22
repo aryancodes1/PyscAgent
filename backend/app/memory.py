@@ -22,6 +22,8 @@ from .store import Store, User, now
 log = logging.getLogger(__name__)
 
 KEEP_RECENT = 8  # messages never folded into the notes
+JUST_SAID = 10  # messages kept word for word from a conversation that has just ended
+WORDS_FOR_NOTES = 4  # someone who said less than this gave nothing to note
 SAME_MEMORY = 0.9  # closer than this, a new memory replaces the old one
 RECALL_SCORE = 0.6
 KINDS = ["fact", "person", "goal", "struggle", "helps", "preference"]
@@ -29,10 +31,12 @@ KINDS = ["fact", "person", "goal", "struggle", "helps", "preference"]
 REFLECTION = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["title", "summary", "themes", "memories"],
+    "required": ["title", "summary", "today", "mood", "themes", "memories"],
     "properties": {
         "title": {"type": "string"},
         "summary": {"type": "string"},
+        "today": {"type": "string"},
+        "mood": {"type": "integer", "enum": [0, 1, 2, 3, 4, 5]},
         "themes": {"type": "array", "items": {"type": "string"}},
         "memories": {
             "type": "array",
@@ -79,15 +83,22 @@ class Memory:
     def __init__(self, store: Store, llm: LLM, embedder: Embedder, library: Knowledge):
         self.store, self.llm, self.embedder, self.library = store, llm, embedder, library
 
-    async def background(self, user: User, tz: ZoneInfo) -> dict:
-        """What to know at the start: memories, and the last few conversations with how long ago they were."""
+    async def background(self, user: User, tz: ZoneInfo, just_ended: dict | None = None) -> dict:
+        """What to know at the start: memories, and the last few conversations with how long ago they were.
+        Notes on one that has just ended may not be written yet, so its last messages are added as they are."""
         memories, recent = await asyncio.gather(
             self.store.memories(user), self.store.conversations(user, limit=3, reflected=True))
         today = now().astimezone(tz)
         lines = [f"- {m['text']}" for m in memories[:12]]
         lines += [f"- {ago(c['updated_at'], today).capitalize()} you talked: {c['summary']}"
                   for c in recent if c.get("summary")]
-        return {"memories": memories, "text": prompts.tagged("remembered", "\n".join(lines)) if lines else ""}
+        parts = [prompts.tagged("remembered", "\n".join(lines))] if lines else []
+        if just_ended:
+            messages = await self.store.messages(user, just_ended["id"])
+            minutes = int((now() - just_ended["updated_at"]).total_seconds() // 60)
+            said = "\n".join(line[:400] for line in transcript(messages[-JUST_SAID:], tz).splitlines())
+            parts.append(prompts.tagged("just_talked", f"Your last conversation ended {minutes} minutes ago with:\n{said}"))
+        return {"memories": memories, "text": "\n\n".join(parts)}
 
     async def recall(self, text: str, memories: list[dict]) -> str:
         """Library passages and older memories that fit what was just said."""
@@ -133,10 +144,12 @@ class Memory:
                 break
             kept.append({"role": message["role"], "content": text})
         messages += reversed(kept)
-        # The last user message stays last, so the model answers it.
-        messages.insert(len(messages) - 1 if kept else len(messages), last)
-        if not kept:
-            messages.append({"role": "user", "content": "(The conversation has just opened.)"})
+        # A user message stays last, so the model answers it. At the start there is none to answer.
+        if kept and kept[0]["role"] == "user":
+            messages.insert(len(messages) - 1, last)
+        else:
+            opened = "They have just come back." if kept else "The conversation has just opened."
+            messages += [last, {"role": "user", "content": f"({opened})"}]
         return messages
 
     def to_fold(self, history: list[dict], notes: str, fixed: int) -> list[dict]:
@@ -157,9 +170,10 @@ class Memory:
         return await self.llm.write(prompts.load("compact"), text)
 
     async def reflect(self, user: User, conversation: dict, tz: ZoneInfo) -> None:
-        """Turns a finished conversation into a title, a summary and lasting memories."""
+        """Turns a finished conversation into a title, a summary, a mood and lasting memories."""
         messages = await self.store.messages(user, conversation["id"], conversation["compacted"])
-        if sum(m["role"] == "user" and not m.get("flag") for m in messages) < 2 and not conversation["compacted"]:
+        words = sum(len(m["content"].split()) for m in messages if m["role"] == "user" and not m.get("flag"))
+        if words < WORDS_FOR_NOTES and not conversation["compacted"]:
             await self.store.update_conversation(user, conversation["id"], reflected=True)
             return
         memories = await self.store.memories(user)
@@ -171,6 +185,7 @@ class Memory:
         await self.store.update_conversation(
             user, conversation["id"], reflected=True,
             data={"title": result["title"][:80], "summary": result["summary"][:900],
+                  "today": result["today"][:240], "mood": result["mood"] or None,
                   "themes": [t[:30] for t in result["themes"][:3]]})
         fresh = [m for m in result["memories"][:5] if m["text"].strip()]
         vectors = await self.embedder.passages([m["text"] for m in fresh]) if fresh else []

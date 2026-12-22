@@ -1,7 +1,8 @@
-"""The Today and Progress pages, past conversations and memories."""
+"""The Today and Mood pages, past conversations and memories."""
 
+import hashlib
 import logging
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -17,6 +18,14 @@ router = APIRouter(prefix="/api")
 
 MOODS = {1: "rough", 2: "low", 3: "okay", 4: "good", 5: "great"}
 PLANS_A_DAY = 4
+MOOD_DAYS = 30
+
+OVERVIEW = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["text"],
+    "properties": {"text": {"type": "string"}},
+}
 
 PLAN = {
     "type": "object",
@@ -166,13 +175,38 @@ def conversation_view(c: dict) -> dict:
     return {
         "id": c["id"], "started_at": utc(c["started_at"]), "updated_at": utc(c["updated_at"]), "messages": c["messages"],
         "title": c.get("title"), "summary": c.get("summary"), "themes": c.get("themes", []),
+        "mood": c.get("mood"), "today": c.get("today"), "pending": not c["reflected"],
     }
+
+
+def average(moods: list[int]) -> int | None:
+    return int(sum(moods) / len(moods) + 0.5) if moods else None
+
+
+async def mood_diary(store: Store, user: User, local: datetime) -> list[dict]:
+    """The last 30 days that hold anything, oldest first. A mood the person picked beats the one read from what they said.
+
+    It is put together from the conversations each time, so deleting one takes its part out of the diary.
+    """
+    first = f"{local - timedelta(days=MOOD_DAYS - 1):%Y-%m-%d}"
+    diary: dict[str, dict] = {}
+    conversations = await store.conversations(
+        user, limit=1000, started_at={"$gte": local.astimezone(UTC) - timedelta(days=MOOD_DAYS)})
+    for c in reversed(conversations):
+        date = f"{c['started_at'].astimezone(local.tzinfo):%Y-%m-%d}"
+        if date >= first and (c.get("mood") or c.get("today")):
+            day = diary.setdefault(date, {"moods": [], "notes": []})
+            day["moods"] += [c["mood"]] if c.get("mood") else []
+            day["notes"] += [c["today"]] if c.get("today") else []
+    picked = {d["date"]: d["mood"] for d in await store.days(user, first) if d.get("mood")}
+    return [{"date": date, "mood": picked.get(date) or average(diary.get(date, {}).get("moods", [])),
+             "notes": diary.get(date, {}).get("notes", [])} for date in sorted({*diary, *picked})]
 
 
 @router.get("/progress")
 async def progress(user: UserDep, store: StoreDep, tz: str = "UTC"):
     local = local_date(tz)
-    days = await store.days(user, f"{local - timedelta(days=29):%Y-%m-%d}")
+    days = await store.days(user, f"{local - timedelta(days=MOOD_DAYS - 1):%Y-%m-%d}")
     conversations = await store.conversations(user, limit=30)
     themes: dict[str, int] = {}
     for c in conversations:
@@ -181,13 +215,37 @@ async def progress(user: UserDep, store: StoreDep, tz: str = "UTC"):
     steps = [s for d in days if d.get("plan") for s in d["plan"]["steps"]]
     return {
         "today": f"{local:%Y-%m-%d}",
-        "days": [{"date": d["date"], "mood": d["mood"]} for d in days if d.get("mood")],
+        "days": await mood_diary(store, user, local),
         "steps_done": [{"date": d["date"], "title": s["title"]} for d in days if d.get("plan")
                        for s in d["plan"]["steps"] if s["state"] == "done"],
         "steps_offered": len(steps),
         "themes": sorted(themes.items(), key=lambda t: -t[1])[:6],
         "conversations": [conversation_view(c) for c in conversations],
     }
+
+
+@router.get("/overview")
+async def overview(user: UserDep, store: StoreDep, request: Request, tz: str = "UTC"):
+    """The overall mood, in a word and in a few sentences. Written again only when the diary has changed."""
+    diary = await mood_diary(store, user, local_date(tz))
+    mood = average([d["mood"] for d in diary if d["mood"]])
+    if await recent_crisis(store, user):
+        return {"mood": mood, "text": None, "helplines": helplines.for_country(user.profile.get("country"))}
+    if not diary:
+        return {"mood": None, "text": None, "helplines": None}
+    lines = "\n".join(f"{d['date']} ({MOODS.get(d['mood'], 'mood not clear')}): {' '.join(d['notes'][-4:])}" for d in diary)
+    lines = f"OVERALL: {MOODS.get(mood, 'not clear')}\n{lines}"
+    version = hashlib.sha256(lines.encode()).hexdigest()
+    saved = await store.overview(user)
+    if saved.get("version") != version:
+        try:
+            written = await request.app.state.llm.structured(prompts.load("overview"), lines, "overview", OVERVIEW)
+        except Exception as e:
+            log.warning("Could not write the overall mood: %s", e.__class__.__name__)
+            return {"mood": mood, "text": None, "helplines": None}
+        saved = {"version": version, "text": written["text"][:600]}
+        await store.save_overview(user, saved)
+    return {"mood": mood, "text": saved["text"], "helplines": None}
 
 
 @router.get("/conversations")
@@ -226,4 +284,4 @@ async def export(user: UserDep, store: StoreDep):
     for c in await store.conversations(user, limit=10_000):
         conversations.append(await read_conversation(c["id"], user, store))
     return {"profile": public(user), "conversations": conversations, "memories": await list_memories(user, store),
-            "days": await store.days(user, "0000")}
+            "days": await store.days(user, "0000"), "overall_mood": (await store.overview(user)).get("text")}

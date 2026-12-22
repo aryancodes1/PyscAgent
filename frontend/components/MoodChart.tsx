@@ -12,7 +12,7 @@ const TOP = 14;
 const BOTTOM = 30;
 const MS_A_DAY = 86_400_000;
 
-/** Check-ins from the last 30 days. Days without one leave a gap. */
+/** Moods from the last 30 days. Days without one leave a gap. */
 export function MoodChart({ today, days }: { today: string; days: { date: string; mood: number }[] }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
@@ -31,7 +31,7 @@ export function MoodChart({ today, days }: { today: string; days: { date: string
     const back = Math.round((last - day(d.date).getTime()) / MS_A_DAY);
     return { ...d, back, x: width - RIGHT - back * slot, y: TOP + ((5 - d.mood) / 4) * (HEIGHT - TOP - BOTTOM) };
   });
-  // Only neighbouring days are joined, so the line never invents a check-in.
+  // Only neighbouring days are joined, so the line never invents a mood.
   const line = points
     .map((p, i) => `${i > 0 && points[i - 1].back - p.back === 1 ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
     .join("");

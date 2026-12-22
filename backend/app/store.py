@@ -1,7 +1,7 @@
 """MongoDB. Personal fields are encrypted here and nowhere else.
 
 In the clear: ids, times, counts. Encrypted: email, profile, messages, titles,
-summaries, memories, check-ins and plans.
+summaries, moods, memories, check-ins and plans.
 """
 
 import hashlib
@@ -145,7 +145,7 @@ class Store:
     async def delete_user(self, user: User) -> None:
         # The key goes first: from then on, anything left behind can't be read.
         await self.db.users.delete_one({"_id": user.id})
-        for name in ("sessions", "messages", "conversations", "memories", "days"):
+        for name in ("sessions", "messages", "conversations", "memories", "days", "overviews"):
             await self.db[name].delete_many({"user_id": user.id})
 
     async def create_session(self, user_id: ObjectId) -> str:
@@ -193,6 +193,7 @@ class Store:
             "messages": doc["messages"],
             "reflected": doc["reflected"],
             "compacted": doc["compacted"],
+            "ended": doc.get("ended", False),
             **user.open(doc["data"], f"conversation:{doc['_id']}"),
         }
 
@@ -236,6 +237,7 @@ class Store:
             await self.db.messages.delete_many(mine)
             await self.db.memories.delete_many(mine)
             await self.db.conversations.delete_one({"_id": ObjectId(conversation_id), "user_id": user.id})
+            await self.db.overviews.delete_one({"_id": user.id})  # it may repeat what was in there
 
     async def save_message(self, user: User, conversation_id: str, message: dict) -> None:
         """Adds a message, or replaces it if it was cut short after being saved."""
@@ -299,3 +301,13 @@ class Store:
     async def days(self, user: User, since: str) -> list[dict]:
         cursor = self.db.days.find({"user_id": user.id, "date": {"$gte": since}}).sort("date")
         return [{"date": d["date"], **user.open(d["data"], f"day:{d['date']}")} async for d in cursor]
+
+    # ---- overall mood ----------------------------------------------------
+
+    async def overview(self, user: User) -> dict:
+        doc = await self.db.overviews.find_one({"_id": user.id})
+        return user.open(doc["data"], "overview") if doc else {}
+
+    async def save_overview(self, user: User, data: dict) -> None:
+        await self.db.overviews.update_one(
+            {"_id": user.id}, {"$set": {"user_id": user.id, "data": user.lock(data, "overview")}}, upsert=True)

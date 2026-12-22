@@ -33,16 +33,21 @@ export type Conversation = {
   title: string | null;
   summary: string | null;
   themes: string[];
+  mood: number | null;
+  today: string | null;
+  /** Notes on it are still to be written. */
+  pending: boolean;
 };
 export type FullConversation = Conversation & { lines: { role: "user" | "assistant"; at: string; text: string }[] };
 export type Progress = {
   today: string;
-  days: { date: string; mood: number }[];
+  days: { date: string; mood: number | null; notes: string[] }[];
   steps_done: { date: string; title: string }[];
   steps_offered: number;
   themes: [string, number][];
   conversations: Conversation[];
 };
+export type Overview = { mood: number | null; text: string | null; helplines: Helpline[] | null };
 export type Memory = { id: string; at: string; kind: string; text: string };
 
 const OLD_TOKEN = "psychology-agent-token"; // from the first version, before accounts
@@ -135,6 +140,7 @@ export const setStep = (index: number, state: StepState) =>
   call<Day>(`/api/today/steps/${index}`, "PATCH", { state, tz: timeZone() });
 
 export const getProgress = () => call<Progress>(`/api/progress?${tz()}`);
+export const getOverview = () => call<Overview>(`/api/overview?${tz()}`);
 export const olderConversations = (before: string) =>
   call<Conversation[]>(`/api/conversations?before=${encodeURIComponent(before)}`);
 export const getConversation = (id: string) => call<FullConversation>(`/api/conversations/${encodeURIComponent(id)}`);

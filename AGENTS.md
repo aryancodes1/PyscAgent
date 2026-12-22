@@ -21,10 +21,10 @@ A voice-first AI stress buster that talks like a friend and quietly uses psychol
 | input guardrails, limits | `backend/app/guard.py`, `backend/app/prompts/{safety_policy,misuse}.md` |
 | turn-taking, interrupting, latency | `backend/app/conversation.py` |
 | memory, summarising, what goes in a request | `backend/app/memory.py`, `backend/app/prompts/{reflect,compact}.md` |
-| Today plans, progress, history | `backend/app/journal.py`, `backend/app/prompts/today.md` |
+| mood diary, Today plans, history | `backend/app/journal.py`, `backend/app/prompts/{reflect,overview,today}.md` |
 | psychology library | `backend/app/ingest.py` (sources), `backend/app/knowledge.py` (search) |
 | login, sign-up codes | `backend/app/auth.py`, `backend/app/mail.py` |
-| which pages are shown | `frontend/lib/pages.ts` (Today and Progress are hidden for now, not removed) |
+| which pages are shown | `frontend/lib/pages.ts` (Today is hidden for now, not removed) |
 | what is stored, encryption | `backend/app/store.py`, `backend/app/crypto.py` |
 | models, voice, timing defaults | `backend/app/config.py` |
 | hosting | `render.yaml` (backend), Vercel with root `frontend/`; steps in [README.md](README.md) |

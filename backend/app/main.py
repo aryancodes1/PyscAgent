@@ -140,6 +140,8 @@ async def talk(ws: WebSocket):
     if earlier := state.live.get(user.id):
         with contextlib.suppress(TimeoutError):  # its connection may be dead
             await asyncio.wait_for(earlier.leave(4409), 2)
+        if earlier.saves:  # so the new one knows what was just said
+            await asyncio.wait(earlier.saves, timeout=2)
     state.live[user.id] = conversation
     try:
         await conversation.run(voice)

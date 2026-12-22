@@ -1,12 +1,12 @@
 # Backend: contract
 
 **Reads:** `backend/.env` (names in `.env.example`), prompts in `app/prompts/`.
-**Does:** accounts, Today and progress API, and one `Conversation` per WebSocket.
-**Writes:** MongoDB collections `users`, `signups` (sign-ups and password resets waiting for their emailed code, 10 minutes), `sessions`, `conversations`, `messages`, `memories`, `days` (personal parts encrypted) and `knowledge` (public passages). The embedding model is kept in `.models/`.
+**Does:** accounts, Today and mood API, and one `Conversation` per WebSocket.
+**Writes:** MongoDB collections `users`, `signups` (sign-ups and password resets waiting for their emailed code, 10 minutes), `sessions`, `conversations`, `messages`, `memories`, `days`, `overviews` (personal parts encrypted) and `knowledge` (public passages). The embedding model is kept in `.models/`.
 
 ## One turn
 
-1. Once per conversation: load memories and recent summaries. Coming back within 30 minutes carries on the last conversation.
+1. Once per conversation: load memories and recent summaries. A conversation that dropped is carried on for 30 minutes. After End, a new one starts with a greeting, and for 30 minutes it also gets the last messages word for word. A crisis in that time carries over either way.
 2. Browser sends 80 ms frames of 16 kHz audio. `Listener` passes them to Deepgram Flux, which decides when the person has finished.
 3. On `EndOfTurn`, the reply and a check start together. One request labels both the risk and the kind of message (see Guardrails). Nothing is heard until the check is back (2.5 s at most, then keywords decide).
 4. If the check finds risk, the first draft is thrown away and a new one is written with the `concern` or `crisis` prompt. Helplines go to the screen for a crisis.
@@ -34,7 +34,8 @@ The order is fixed: risk first, then everything else. A message that points to d
 - **Request order** (`Memory.build`): fixed prompt, person, notes, history, then what changes each turn. Groq reuses an unchanged beginning, so keep that order.
 - **Recall:** what was just said is turned into a vector and matched with library passages and older memories.
 - **Compaction:** at 85% of `LLM.budget`, the oldest messages are folded into running notes. The budget is `CONTEXT_LIMIT`, or 55% of the account's tokens per minute if that is lower. Messages stay in MongoDB.
-- **Reflection:** when a conversation ends, the model writes its title, summary, themes and up to 5 memories. Near-duplicates replace the old memory. If it was missed, the next conversation catches up.
+- **Reflection:** when a conversation ends, the model writes its title, summary, mood from 1 to 5, a line for the mood diary, themes and up to 5 memories. Near-duplicates replace the old memory. If it was missed, the next conversation catches up.
+- **Mood diary** (`journal.mood_diary`): put together from the conversations of the last 30 days on each request, so deleting one removes its part. `/api/overview` adds a few sentences, kept in `overviews` until the diary changes. After a crisis it shows helplines instead.
 - **Groq limits:** a model that returns 429 rests, and the next in `CHAT_MODELS` or `SAFETY_MODELS` takes over.
 
 ## Turn-taking

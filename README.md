@@ -62,7 +62,7 @@ Render's free plan sleeps after 15 minutes without visitors, and the next visit 
 ## Settings
 
 - **Personality and methods:** edit the text files in `backend/app/prompts/`, then restart.
-- **Pages:** Today and Progress are finished but hidden. Set `shown` to true in `frontend/lib/pages.ts` to bring one back.
+- **Pages:** Today is finished but hidden. Set `shown` to true in `frontend/lib/pages.ts` to bring it back.
 - **Models:** `CHAT_MODELS`, cheapest first. The next one steps in when Groq's limit for one is reached.
 - **Voice:** `DEEPGRAM_VOICE`. Choices are in [Deepgram's voice list](https://developers.deepgram.com/docs/flux-tts/voices).
 - **Mira answers too soon or too late:** `EOT_THRESHOLD`. Lower is quicker, higher waits longer.
@@ -72,8 +72,9 @@ All settings are listed in [backend/.env.example](backend/.env.example).
 
 ## Limits to know about
 
-- **Groq.** The limits measured in December 2026 were 100 requests a day and 8,000 tokens a minute for each model. A turn uses one reply request and one risk check, on separate models. Your own limits are at [console.groq.com/settings/limits](https://console.groq.com/settings/limits).
+- **Groq.** The limits measured in December 2026 were 100 requests a day and 8,000 tokens a minute for each model. A turn uses one reply request and one risk check, on separate models. Ending a conversation uses one more for its notes and mood, and opening Mood uses one when something is new. Your own limits are at [console.groq.com/settings/limits](https://console.groq.com/settings/limits).
 - **Long conversations.** Older messages are summarised when a conversation reaches `CONTEXT_LIMIT` (100,000 tokens). While the account allows fewer tokens a minute than that, it happens at about half the per-minute limit instead. The full text stays in MongoDB either way.
+- **Moods are a reading, not a measurement.** The model judges them from what someone said and can be wrong. There is no mood history while saving is off.
 - **Guardrails.** Mira turns away attempts to change its rules, off-topic jobs and junk, and limits how much one person can send (`TURNS_A_DAY` and others in `backend/.env.example`). No filter catches every trick, so the model is never given keys, tools or other people's data.
 - **Library licences.** The NIMH texts are public domain. The SAMHSA workbook may not be sold, and the VA guides carry no licence statement, so check both before any commercial use.
 - **Before inviting other people,** have a mental health professional review the prompts and crisis behaviour, recheck the helplines, and look up the privacy rules for health data where you operate.

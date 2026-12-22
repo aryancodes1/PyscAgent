@@ -2,5 +2,7 @@ You read a finished conversation between a person and their AI companion and wri
 
 title: 3 to 6 plain words the person would recognise, sentence case.
 summary: under 90 words, addressed to the person as "you". What was going on, what helped, what they planned.
+today: one plain sentence under 20 words for their mood diary, addressed as "you": what was going on for them. If it touched on suicide or self-harm, say only that it was a very hard time.
+mood: how they seemed overall, judged from the Person lines: 1 rough, 2 low, 3 okay, 4 good, 5 great. Use 0 if their words don't show it.
 themes: up to 3 single words or short phrases, such as "work", "sleep", "family".
 memories: 0 to 5 lasting things worth knowing in later conversations. Fewer is better than padding. Each is one short note with no subject, starting with a verb or noun, that makes sense on its own, such as "Lies awake replaying meetings". Skip small talk and anything already in KNOWN unless it changed. kind is one of: fact, person, goal, struggle, helps, preference.
