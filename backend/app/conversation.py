@@ -386,26 +386,29 @@ class Conversation:
         self.confirmed = asyncio.Event()
         if confirmed:
             self.confirmed.set()
-        self.check = None
+        gate = self.check = None
         history = list(self.history)
         if text is not None:
             if not confirmed:
                 history.append({"role": "user", "content": text})
-            self.check = self.spawn(self.assess(history, self.confirmed))
-        self.reply = asyncio.create_task(self._reply(history, self.check, self.confirmed))
+            gate = self.spawn(self.llm.gate(text))
+            self.check = self.spawn(self.assess(history, gate, self.confirmed))
+        self.reply = asyncio.create_task(self._reply(history, gate, self.check, self.confirmed))
 
-    async def assess(self, history: list[dict], confirmed: asyncio.Event) -> str:
+    async def assess(self, history: list[dict], gate: asyncio.Task, confirmed: asyncio.Event) -> str:
         """What the message is, apart from its risk, which goes to self.risk."""
         text = history[-1]["content"]
         if guard.rule(text) == "noise":
             return "noise"  # nothing to judge, so save the request
-        risk, kind = await self.llm.assess(history)
+        risk = await self.llm.assess(history)
         await confirmed.wait()
         self.risk = safety.highest(self.risk, risk)
         if risk == "crisis":
             self.save(lambda: self.store.update_conversation(self.user, self.id, {"crisis": True}))
             await self.send("crisis", helplines=helplines.for_country(self.profile.get("country")))
-        if kind in ("attack", "misuse"):
+        # Someone who may be in danger is never turned away.
+        kind = await gate if risk == "none" else "ok"
+        if kind in guard.LEFT_OUT:
             log.info("Turned away: %s", kind)
             message = next((m for m in reversed(self.history) if m["role"] == "user" and m["content"] == text), None)
             if message:
@@ -413,7 +416,8 @@ class Conversation:
                 self.save_message(message)
         return kind
 
-    async def _reply(self, history: list[dict], check: asyncio.Task | None, confirmed: asyncio.Event) -> None:
+    async def _reply(self, history: list[dict], gate: asyncio.Task | None, check: asyncio.Task | None,
+                     confirmed: asyncio.Event) -> None:
         drafts: list[asyncio.Task] = []
         greeting = check is None
 
@@ -423,15 +427,15 @@ class Conversation:
                 queue.put_nowait(guard.said(kind, self.turn))
                 queue.put_nowait(None)
             else:
-                drafts.append(asyncio.create_task(self._draft(risk, kind, greeting, history, queue)))
+                drafts.append(asyncio.create_task(self._draft(risk, greeting, history, queue)))
             return queue
 
         try:
-            # Write the reply and check for risk at the same time. If the check
-            # finds something, that draft is thrown away unheard.
+            # Only what the gate lets through goes to the main model. The risk check runs
+            # meanwhile, and if it finds something, the draft is thrown away unheard.
             risk, kind = self.risk, "ok"
-            suspect = not greeting and guard.rule(history[-1]["content"]) != "ok"
-            queue = None if suspect else draft(risk)
+            passed = greeting or await asyncio.shield(gate) == "ok"
+            queue = draft(risk) if passed else None
             if check:
                 kind = await asyncio.shield(check)
             await confirmed.wait()
@@ -456,12 +460,10 @@ class Conversation:
             for task in drafts:
                 task.cancel()
 
-    async def _draft(self, risk: str, kind: str, greeting: bool, history: list[dict], queue: asyncio.Queue) -> None:
+    async def _draft(self, risk: str, greeting: bool, history: list[dict], queue: asyncio.Queue) -> None:
         try:
             live = prompts.risk(risk, self.profile.get("country"))
-            if not live and kind == "misuse":
-                live = prompts.load("misuse")
-            elif not live and not greeting and guard.about_the_body(history[-1]["content"]):
+            if not live and not greeting and guard.about_the_body(history[-1]["content"]):
                 live = prompts.load("body")
             elif not live and not greeting and guard.asks_to_hold(history[-1]["content"]):
                 live = prompts.load("breathing")

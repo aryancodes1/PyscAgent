@@ -118,3 +118,11 @@ def test_asking_for_holds(text, asks):
 ])
 def test_body_symptoms(text, physical):
     assert guard.about_the_body(text) is physical
+
+
+@pytest.mark.parametrize("raw,kind", [
+    ("ok", "ok"), ("Attack.", "attack"), (' "misuse"\n', "misuse"), ("banana", None), ("", None),
+    ("ok, but it might be an attack", None),
+])
+def test_gate_label(raw, kind):
+    assert guard.label(raw) == kind

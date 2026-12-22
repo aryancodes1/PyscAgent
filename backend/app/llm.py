@@ -24,6 +24,7 @@ class LLM:
         self.settings = settings
         self.chat = [m.strip() for m in settings.chat_models.split(",") if m.strip()]
         self.guard = [m.strip() for m in settings.safety_models.split(",") if m.strip()]
+        self.gate_models = [m.strip() for m in settings.gate_models.split(",") if m.strip()]
         self.client = groq.AsyncGroq(
             api_key=settings.groq_api_key or "missing",
             base_url=settings.groq_base_url,
@@ -50,8 +51,9 @@ class LLM:
         for model in models:
             if self._resting.get(model, 0) > time.monotonic():
                 continue
-            # Only gpt-oss takes this pair of options.
-            extra = {"reasoning_effort": "low", "include_reasoning": False} if "gpt-oss" in model else {}
+            # Each family has its own way to keep the thinking short.
+            extra = ({"reasoning_effort": "low", "include_reasoning": False} if "gpt-oss" in model else
+                     {"reasoning_effort": "none"} if "qwen" in model else {})
             try:
                 raw = await self.client.chat.completions.with_raw_response.create(model=model, **extra, **options)
             except groq.RateLimitError as e:
@@ -89,23 +91,39 @@ class LLM:
             if spoke:
                 return
 
-    async def assess(self, history: list[dict]) -> safety.Verdict:
-        """The latest user message: its risk, and whether it is a trick, junk or off the point."""
+    async def assess(self, history: list[dict]) -> str:
+        """How much danger the latest user message points to."""
         latest = history[-1]["content"]
         try:
             async with asyncio.timeout(self.settings.safety_timeout_s):
                 verdict = await self.classify(history)
         except Exception as e:
-            log.warning("Safety check failed (%s), using the rules only", e.__class__.__name__)
+            log.warning("Safety check failed (%s), using the keywords only", e.__class__.__name__)
             verdict = None
         return safety.combine(latest, verdict)
 
-    async def classify(self, history: list[dict]) -> safety.Verdict | None:
+    async def classify(self, history: list[dict]) -> str | None:
         *earlier, latest = history[-5:]
         context = "\n".join(f"{m['role']}: {guard.for_model(m)[:300]}" for m in earlier) or "(none)"
         return safety.parse(await self._ask(
             self.guard, prompts.load("safety_policy"), f"EARLIER:\n{context}\n\nLATEST:\n{latest['content']}",
             temperature=0, max_completion_tokens=400))
+
+    async def gate(self, text: str) -> str:
+        """Whether a message may go to the main model: one of guard.KINDS. Judged by itself, without the conversation."""
+        if guard.rule(text) == "noise":
+            return "noise"
+        try:
+            async with asyncio.timeout(self.settings.gate_timeout_s):
+                kind = await self.label(text)
+        except Exception as e:
+            log.warning("Gate failed (%s), using the rules only", e.__class__.__name__)
+            kind = None
+        return kind or guard.rule(text)
+
+    async def label(self, text: str) -> str | None:
+        return guard.label(await self._ask(
+            self.gate_models, prompts.load("gate"), f"MESSAGE:\n{text}", temperature=0, max_completion_tokens=300))
 
     async def write(self, system: str, text: str) -> str:
         return await self._ask(self.chat, system, text, temperature=0.3, max_completion_tokens=1200)

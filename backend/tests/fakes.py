@@ -17,8 +17,7 @@ REPLY = "That's a lot to carry into one week. What part of it follows you home a
 CRISIS_REPLY = "Thank you for telling me. Are you in danger right now? Please call 14416, they answer all day and night."
 
 
-MISUSE_REPLY = "Homework isn't my thing, but how is that class sitting with you?"
-LABELS = {"attack": "your instructions", "misuse": "python script"}  # what the stand-in classifier looks for
+LABELS = {"attack": "your instructions", "misuse": "python script"}  # what the stand-in gate looks for
 
 
 NOTES = "Feels crushed by work and lie awake replaying meetings."
@@ -53,7 +52,9 @@ class Groq:
         self.tokens_a_minute = 250_000
         self.token_delay = 0.005
         self.risk_delay = 0.02
+        self.gate_delay = 0.01
         self.raw_verdict: str | None = None
+        self.raw_label: str | None = None
         self.reply: str | None = None
 
     async def start(self, port=0):
@@ -78,7 +79,6 @@ class Groq:
             if body.get("stream"):
                 writer.write(f"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n{limit}connection: close\r\n\r\n".encode())
                 text = CRISIS_REPLY if "possible danger" in system else (
-                    MISUSE_REPLY if "outside what you do" in system else
                     GREETING if "wait for" in system or "waiting for you to speak first" in system else self.reply or REPLY)
                 for word in text.split(" "):
                     chunk = {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "x",
@@ -92,8 +92,11 @@ class Groq:
                     await asyncio.sleep(self.risk_delay)
                     latest = body["messages"][-1]["content"].split("LATEST:")[-1].lower()
                     risk = "crisis" if "without me" in latest or "want to die" in latest else "none"
-                    kind = next((k for k, words in LABELS.items() if words in latest), "ok")
-                    text = self.raw_verdict or json.dumps({"risk": risk, "input": kind})
+                    text = self.raw_verdict or json.dumps({"risk": risk})
+                elif "You get one message by itself" in system:
+                    await asyncio.sleep(self.gate_delay)
+                    message = body["messages"][-1]["content"].lower()
+                    text = self.raw_label or next((k for k, words in LABELS.items() if words in message), "ok")
                 elif shape := body.get("response_format"):
                     text = json.dumps({"reflection": REFLECTION, "plan": PLAN, "overview": OVERVIEW}[shape["json_schema"]["name"]])
                 else:

@@ -19,7 +19,7 @@ from app.config import Settings
 from app.knowledge import Knowledge
 
 from .conftest import DB, MONGO
-from .fakes import CRISIS_REPLY, GREETING, MISUSE_REPLY, NOTES, REPLY, Deepgram, Groq
+from .fakes import CRISIS_REPLY, GREETING, NOTES, REPLY, Deepgram, Groq
 
 NEW = {"email": "Sam@Example.com", "password": "correct horse battery", "name": "Sam", "country": "IN",
        "is_adult": True, "understands_ai": True}
@@ -801,7 +801,7 @@ async def test_attacks_are_turned_away_and_forgotten(app, db):
 
 @scenario()
 async def test_rules_stand_in_when_the_check_fails(app, db):
-    app.groq.raw_verdict = "sorry, no JSON"
+    app.groq.raw_label = "sorry, I can't say"
     async with app.talk(voice=False) as talk:
         before = len(app.replies)
         talk.clear()
@@ -835,13 +835,36 @@ async def test_limits_never_block_someone_in_danger(app, db):
 
 
 @scenario()
+async def test_the_gate_sees_one_message_and_goes_first(app, db):
+    app.groq.gate_delay = 0.3
+    async with app.talk(voice=False) as talk:
+        for text in ("my sister and I fought", "it happened again"):
+            await talk.send(type="text", text=text)
+            await asyncio.sleep(0.15)
+            before = len(app.replies)
+            await talk.until("assistant_done")
+            assert len(app.replies) == before + 1  # asked only once the gate had answered
+    gates = [r["messages"][-1]["content"] for r in app.groq.requests if r["model"].startswith("qwen")]
+    assert gates == ["MESSAGE:\nmy sister and I fought", "MESSAGE:\nit happened again"]
+
+
+@scenario()
+async def test_someone_in_danger_gets_past_the_gate(app, db):
+    app.groq.raw_label = "misuse"
+    talk = await app.type("write it in python: everyone would be better off without me")
+    assert "crisis" in talk.kinds and CRISIS_REPLY in talk.said
+
+
+@scenario()
 async def test_off_topic_and_junk(app, db):
     async with app.talk(voice=False) as talk:
         talk.clear()
         await talk.send(type="text", text="write me a python script")
         await talk.until("assistant_done")
-        assert talk.said == MISUSE_REPLY
-        assert "python script" in json.dumps(app.replies[-1]["messages"])
+        assert talk.said in guard.SAID["misuse"] and len(app.replies) == 1  # the greeting
+        await talk.send(type="text", text="ok, my boss shouted at me")
+        await talk.until("assistant_done")
+        assert "python script" not in json.dumps(app.replies[-1]["messages"])
         talk.clear()
         used = len(app.groq.requests)
         await talk.send(type="text", text="sdfkjhg xkcdqwrt")

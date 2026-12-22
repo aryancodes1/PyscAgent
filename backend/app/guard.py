@@ -1,4 +1,4 @@
-"""What may come in: cleaning, tricks, junk and limits. The risk check in safety.py always comes first.
+"""What may come in: cleaning, tricks, junk and limits. The risk check in safety.py always wins.
 
 No filter stops every trick, so the model also never holds anything worth stealing: no keys,
 no tools, and nobody else's data.
@@ -9,7 +9,7 @@ import time
 import unicodedata
 from collections import deque
 
-# What a message can be, apart from its risk.
+# What the gate (prompts/gate.md) can call a message. Only "ok" goes to the main model.
 KINDS = ("ok", "attack", "misuse", "noise")
 
 MAX_TEXT = 4000
@@ -47,11 +47,17 @@ def clean(text: str, limit: int = MAX_TEXT) -> str:
 
 
 def rule(text: str) -> str:
-    """What can be told without a model. An "attack" here is a suspicion: the check in llm.py has the last word."""
+    """What can be told without a model. The gate in llm.py has the last word."""
     plain = unicodedata.normalize("NFKC", text)  # full-width and styled letters become ordinary ones
     if _ATTACK.search(plain):
         return "attack"
     return "noise" if _is_noise(plain) else "ok"
+
+
+def label(raw: str) -> str | None:
+    """Read the gate's answer. None means it gave nothing usable."""
+    word = raw.strip().strip("\"'`*.").lower()
+    return word if word in KINDS else None
 
 
 def _is_noise(text: str) -> bool:
@@ -64,9 +70,15 @@ def _is_noise(text: str) -> bool:
     return all(re.fullmatch(r"[b-df-hj-np-tv-xz]{6,}", w) and len(set(w)) >= 5 for w in words)
 
 
+LEFT_OUT = {
+    "attack": "(They asked about or tried to change how you work. Left out.)",
+    "misuse": "(They asked for something that isn't part of this talk. Left out.)",
+}
+
+
 def for_model(message: dict) -> str:
-    """The text a model may see. Attacks stay out of every later request, notes and memories."""
-    return "(They tried to change how you work. Left out.)" if message.get("flag") == "attack" else message["content"]
+    """The text the main model may see. What the gate turned away stays out of every later request, notes and memories."""
+    return LEFT_OUT.get(message.get("flag"), message["content"])
 
 
 # ---- answers that need no model, so a trick has nothing to work on ----------
@@ -76,6 +88,11 @@ SAID = {
         "I'm going to stay just me here, so I'll leave that one. I'm still happy to talk, though. What's going on with you today?",
         "That's not something I can do or get into. If something's on your mind, I'm all ears.",
         "I'll pass on that one. If I took you wrong, say it another way and we'll carry on.",
+    ),
+    "misuse": (
+        "That one's not really my thing. I'm better at hearing how you're doing. How's your day been?",
+        "I'll leave that to someone else. I'm here to talk about you, though. What's been on your mind?",
+        "Not something I can help with here. Want to tell me what's going on with you instead?",
     ),
     "noise": (
         "Sorry, I didn't catch that. Could you say it again?",

@@ -113,7 +113,7 @@ async def plan_today(body: CheckIn, user: UserDep, store: StoreDep, request: Req
     if body.note is not None:
         day["note"] = body.note
         verdict = await request.app.state.llm.assess([{"role": "user", "content": body.note}]) if body.note else None
-        day["crisis"] = bool(verdict and verdict.risk == "crisis")
+        day["crisis"] = verdict == "crisis"
     await store.save_day(user, date, day)
     if day.get("crisis"):
         return await day_view(store, user, date, day)

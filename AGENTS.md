@@ -18,7 +18,7 @@ A voice-first AI stress buster that talks like a friend and quietly uses psychol
 | personality or conversation style | `backend/app/prompts/persona.md` |
 | psychology methods | `backend/app/prompts/methods.md` |
 | crisis behaviour | `backend/app/safety.py`, `backend/app/prompts/{safety_policy,concern,crisis}.md`, `backend/app/helplines.py` |
-| input guardrails, limits | `backend/app/guard.py`, `backend/app/prompts/{safety_policy,misuse}.md` |
+| input guardrails, limits | `backend/app/guard.py`, `backend/app/prompts/gate.md` |
 | turn-taking, interrupting, latency | `backend/app/conversation.py` |
 | memory, summarising, what goes in a request | `backend/app/memory.py`, `backend/app/prompts/{reflect,compact}.md` |
 | mood diary, Today plans, history | `backend/app/journal.py`, `backend/app/prompts/{reflect,overview,today}.md` |

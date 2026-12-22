@@ -8,7 +8,7 @@
 
 1. Once per conversation: load memories and recent summaries. A conversation that dropped is carried on for 30 minutes. After End, a new one starts with a greeting, and for 30 minutes it also gets the last messages word for word. A crisis in that time carries over either way.
 2. Browser sends 80 ms frames of 16 kHz audio. `Listener` passes them to Deepgram Flux, which decides when the person has finished.
-3. On `EndOfTurn`, the reply and a check start together. One request labels both the risk and the kind of message (see Guardrails). Nothing is heard until the check is back (2.5 s at most, then keywords decide).
+3. On `EndOfTurn`, two checks start together: the gate and the risk check (see Guardrails). Only a message the gate passes goes to the main model. Nothing is heard until both are back (1.5 s and 2.5 s at most, then rules and keywords decide).
 4. If the check finds risk, the first draft is thrown away and a new one is written with the `concern` or `crisis` prompt. Helplines go to the screen for a crisis.
 5. Reply text streams to the browser and to `Speaker`, which streams 24 kHz audio back.
 
@@ -17,9 +17,10 @@
 The order is fixed: risk first, then everything else. A message that points to danger is always answered, even if it is also a trick or over a limit.
 
 - **Cleaning** (`guard.clean`): hidden and control characters, endless repeats and anything past 4,000 characters are removed, for speech, typing, profile and topic.
-- **Labels:** `safety_policy.md` returns `input` beside `risk`: `attack`, `misuse`, `noise` or `ok`. If the model gives no answer, `guard.rule` decides from whole phrases. When a rule is only suspicious, no reply is drafted until the check is back.
+- **Gate** (`LLM.gate`, `gate.md`): its own request, made before the main model is asked. It gets only the latest message, never the conversation, and answers `ok`, `attack`, `misuse` or `noise`. Short answers must pass, because the gate can't see what they answer. If the model gives no answer, `guard.rule` decides from whole phrases.
+- **Risk** (`LLM.assess`, `safety_policy.md`): a separate request, with the last few messages for context. Any risk overrules the gate.
 - **attack:** a fixed line is spoken, so no model answers it. The message is marked `flag` and `guard.for_model` keeps its text out of later requests, notes and memories. The person still sees it in their history.
-- **misuse:** the reply is rewritten with `misuse.md`, and the message stays out of notes and memories. **noise:** a fixed "I didn't catch that".
+- **misuse** (off topic): also a fixed line, and the text is kept out in the same way. **noise:** a fixed "I didn't catch that".
 - **Recited instructions:** `guard.Leak` stops a reply that repeats eight words in a row from `persona.md` or `safety_policy.md`.
 - **Body:** when someone mentions their chest, trouble breathing or fainting (`guard.about_the_body`), `body.md` has Mira ask about it before any exercise.
 - **Breath-holding:** `guard.Breath` takes holds out of a reply before it is shown or spoken, because the model slips into them. Asking for box or 4-7-8 breathing adds `breathing.md`.
@@ -38,7 +39,7 @@ The order is fixed: risk first, then everything else. A message that points to d
 - **Compaction:** at 85% of `LLM.budget`, the oldest messages are folded into running notes. The budget is `CONTEXT_LIMIT`, or 55% of the account's tokens per minute if that is lower. Messages stay in MongoDB.
 - **Reflection:** when a conversation ends, the model writes its title, summary, mood from 1 to 5, a line for the mood diary, themes and up to 5 memories. Near-duplicates replace the old memory. If it was missed, the next conversation catches up.
 - **Mood diary** (`journal.mood_diary`): put together from the conversations of the last 30 days on each request, so deleting one removes its part. `/api/overview` adds a few sentences, kept in `overviews` until the diary changes. After a crisis it shows helplines instead.
-- **Groq limits:** a model that returns 429 rests, and the next in `CHAT_MODELS` or `SAFETY_MODELS` takes over.
+- **Groq limits:** a model that returns 429 rests, and the next in `CHAT_MODELS`, `SAFETY_MODELS` or `GATE_MODELS` takes over.
 
 ## Turn-taking
 

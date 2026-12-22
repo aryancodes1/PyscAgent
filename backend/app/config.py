@@ -17,8 +17,12 @@ class Settings(BaseSettings):
     # a limit is reached.
     chat_models: str = "openai/gpt-oss-20b,openai/gpt-oss-120b"
     safety_models: str = "openai/gpt-oss-safeguard-20b,openai/gpt-oss-120b,openai/gpt-oss-20b"
+    # The gate sees each message before the main model does. Its own model, so that it
+    # doesn't use up the allowance for replies.
+    gate_models: str = "qwen/qwen3.8-27b,openai/gpt-oss-120b"
     context_limit: int = 100_000
     safety_timeout_s: float = 2.5
+    gate_timeout_s: float = 1.5
 
     # Limits for each person, so that one can't use up the Groq allowance for all.
     turns_a_minute: int = 20
